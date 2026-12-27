@@ -5,7 +5,7 @@ When an app can't do what someone needs, their agent has somewhere to take it, a
 The person's agent says what was needed, in the person's words. On the app's side, support looks into it and answers:
 an agent, a person, or both together. Nobody using the app opens anything new.
 
-**Status:** draft. Nothing is built.
+**Status:** draft. The first loop is built ([how it works](docs/design.md)), and the rest is in [todo/](todo/README.md).
 
 ## The moment it's for
 

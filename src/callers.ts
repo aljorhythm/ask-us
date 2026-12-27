@@ -1,0 +1,67 @@
+import { argon2, createHash, randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import { z } from "zod";
+import type { Match } from "./actor.ts";
+import { Matcher } from "./entry.ts";
+import type { Query } from "./sql.ts";
+
+const Row = z.object({ id: z.string(), type: z.enum(["app", "agent support", "human support"]), name: z.string(), shows: z.array(Matcher), secret: z.string() });
+
+/** Whoever sends a request with credentials of their own: the app, or an actor on support. */
+export type Caller = Omit<z.infer<typeof Row>, "secret">;
+
+/** All of support, and so not the reporter: what support shows its entries to until told otherwise. */
+export const support: Match[] = [{ type: "agent support" }, { type: "human support" }];
+
+/** Adds the app or an agent, and gives back its key: once, since only a hash is kept. */
+export async function addKey(sql: Query, { type, name, shows = support }: { type: "app" | "agent support"; name: string; shows?: Match[] }): Promise<string> {
+  const key = `ask_us_${randomBytes(32).toString("base64url")}`;
+  await add(sql, { type, name, shows, secret: hashKey(key) });
+  return key;
+}
+
+export async function addHuman(sql: Query, { name, password, shows = support }: { name: string; password: string; shows?: Match[] }): Promise<void> {
+  await add(sql, { type: "human support", name, shows, secret: await hashPassword(password) });
+}
+
+async function add(sql: Query, row: Omit<z.infer<typeof Row>, "id">): Promise<void> {
+  const added = await sql.query("INSERT INTO ask_us.callers (id, type, name, shows, secret) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (name) DO NOTHING RETURNING id", [randomUUID(), row.type, row.name, JSON.stringify(row.shows), row.secret]);
+  if (added.length === 0) throw new Error(`There is already someone named ${row.name}.`);
+}
+
+/** Who these credentials belong to: a Bearer key, or a Basic username and password. */
+export async function authorise(sql: Query, header: string | null): Promise<Caller | undefined> {
+  const [scheme, value = ""] = (header ?? "").split(" ");
+  if (scheme === "Bearer") return find(sql, "type <> 'human support' AND secret = $1", hashKey(value));
+  if (scheme !== "Basic") return undefined;
+  const [, name = "", password = ""] = /^([^:]*):(.*)$/s.exec(Buffer.from(value, "base64").toString("utf8")) ?? [];
+  const rows = z.array(Row).parse(await sql.query("SELECT * FROM ask_us.callers WHERE type = 'human support' AND name = $1", [name]));
+  // A name that isn't there costs the same time as a wrong password.
+  const right = await isPassword(password, rows[0]?.secret ?? nobody);
+  return right && rows[0] ? caller(rows[0]) : undefined;
+}
+
+async function find(sql: Query, where: string, value: string): Promise<Caller | undefined> {
+  const rows = z.array(Row).parse(await sql.query(`SELECT * FROM ask_us.callers WHERE ${where}`, [value]));
+  return rows[0] && caller(rows[0]);
+}
+
+const caller = ({ id, type, name, shows }: z.infer<typeof Row>): Caller => ({ id, type, name, shows });
+
+// A key is long and random, so a plain hash is enough. A password isn't.
+const hashKey = (key: string) => createHash("sha256").update(key).digest("hex");
+
+const derive = promisify(argon2);
+const argon = (password: string, nonce: Buffer) => derive("argon2id", { message: password, nonce, parallelism: 1, tagLength: 32, memory: 19_456, passes: 2 });
+
+async function hashPassword(password: string): Promise<string> {
+  const nonce = randomBytes(16);
+  return `${nonce.toString("base64url")}.${(await argon(password, nonce)).toString("base64url")}`;
+}
+
+async function isPassword(password: string, stored: string): Promise<boolean> {
+  const [nonce = "", hash = ""] = stored.split(".");
+  return timingSafeEqual(await argon(password, Buffer.from(nonce, "base64url")), Buffer.from(hash, "base64url"));
+}
+
+const nobody = `${Buffer.alloc(16).toString("base64url")}.${Buffer.alloc(32).toString("base64url")}`;

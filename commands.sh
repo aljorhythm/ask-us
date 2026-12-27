@@ -22,6 +22,8 @@ ask-us-test()    ( cd "$ASK_US_ROOT" && _ask_us_node npx vitest run --dir test "
 ask-us-watch()   ( cd "$ASK_US_ROOT" && _ask_us_node npx vitest --dir test "$@" )
 # Runs through scripts/heavy.mts: on a machine several sessions share, checks take turns.
 ask-us-check()   ( cd "$ASK_US_ROOT" && _ask_us_node node scripts/heavy.mts npm run --silent check )
+# To try things on: Postgres in memory, gone when it stops. It prints the keys.
+ask-us-dev()     ( cd "$ASK_US_ROOT" && _ask_us_node node scripts/dev.mts )
 ask-us-todo()    ( cd "$ASK_US_ROOT" && _ask_us_node node scripts/todo.mts "$@" )
 
 # ── agent skills ───────────────────────────────────────────────────────────────────────────────────────────
@@ -37,6 +39,7 @@ ask-us commands (source commands.sh to get them):
   develop   ask-us-install          dependencies, agent skills, git hooks
             ask-us-test [file]      the tests once         ask-us-watch   again on every save
             ask-us-check            lint, typecheck and tests, before pushing (the pre-push hook runs it)
+            ask-us-dev              ask-us on localhost:3000 to try things on, in memory (PORT for another)
             ask-us-todo             work items by status   (done: finished ones, owner: what waits on the owner)
 
   skills    ask-us-skills           list                   ask-us-skills-install   restore from skills-lock.json
