@@ -58,8 +58,8 @@ it comes in, and typed from there on.
 
 ## Words
 
-Use the design's words, in code and tests: thread, entry, log, actor, reporter, support, view, next, shows, gate, release.
-There are no tickets, no statuses, and nothing is ever closed.
+Use the design's words, in code and tests: thread, entry, log, actor, reporter, support, view, expected actors, shows,
+gate, release. There are no tickets, no statuses, and nothing is ever closed.
 
 ## Pull requests
 
