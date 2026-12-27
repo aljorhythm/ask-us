@@ -1,0 +1,46 @@
+# ask-us commands: source this file, then use the ask-us-* commands from any directory.
+#
+#   source commands.sh && ask-us-help
+#
+# Safe to source into an interactive shell (zsh or bash): it only defines functions. Each command runs in a subshell
+# from the repo folder, on the Node version in .nvmrc (via mise when it is installed).
+
+if [ -n "${ZSH_VERSION:-}" ]; then
+  eval 'ASK_US_ROOT=${${(%):-%x}:A:h}'
+else
+  ASK_US_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+fi
+export ASK_US_ROOT
+
+_ask_us_node() {
+  if command -v mise >/dev/null; then mise exec "node@$(tr -d 'v \n' < "$ASK_US_ROOT/.nvmrc")" -- "$@"; else "$@"; fi
+}
+
+# ── develop ────────────────────────────────────────────────────────────────────────────────────────────────
+ask-us-install() ( cd "$ASK_US_ROOT" && _ask_us_node npm ci && { [ -n "${CI:-}" ] || ask-us-skills-install; } && git config core.hooksPath .githooks )
+ask-us-test()    ( cd "$ASK_US_ROOT" && _ask_us_node npx vitest run --dir test "$@" )
+ask-us-watch()   ( cd "$ASK_US_ROOT" && _ask_us_node npx vitest --dir test "$@" )
+# Runs through scripts/heavy.mts: on a machine several sessions share, checks take turns.
+ask-us-check()   ( cd "$ASK_US_ROOT" && _ask_us_node node scripts/heavy.mts npm run --silent check )
+ask-us-todo()    ( cd "$ASK_US_ROOT" && _ask_us_node node scripts/todo.mts "$@" )
+
+# ── agent skills ───────────────────────────────────────────────────────────────────────────────────────────
+ask-us-skills()         ( cd "$ASK_US_ROOT" && _ask_us_node npx -y skills list )
+ask-us-skills-install() ( cd "$ASK_US_ROOT" && _ask_us_node npx -y skills install --frozen-lockfile "$@" )
+ask-us-skills-update()  ( cd "$ASK_US_ROOT" && _ask_us_node npx -y skills update -p -y )
+ask-us-skills-own()     ( cd "$ASK_US_ROOT" && _ask_us_node npx -y skills add ./skills --skill '*' -a claude-code -y )
+
+ask-us-help() {
+  cat <<'USAGE'
+ask-us commands (source commands.sh to get them):
+
+  develop   ask-us-install          dependencies, agent skills, git hooks
+            ask-us-test [file]      the tests once         ask-us-watch   again on every save
+            ask-us-check            lint, typecheck and tests, before pushing (the pre-push hook runs it)
+            ask-us-todo             work items by status   (done: finished ones, owner: what waits on the owner)
+
+  skills    ask-us-skills           list                   ask-us-skills-install   restore from skills-lock.json
+            ask-us-skills-own       copy ours again after editing skills/
+            ask-us-skills-update    newer versions of the others
+USAGE
+}

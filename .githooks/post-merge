@@ -1,0 +1,3 @@
+#!/bin/sh
+# runs scripts/post-merge.mts, copied from devtools' shared/: after a pull that changes skills-lock.json, ask-us-skills-install
+exec node "$(git rev-parse --show-toplevel)/scripts/post-merge.mts" --app ask-us

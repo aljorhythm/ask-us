@@ -27,8 +27,11 @@ flowchart LR
 
 [How it differs from what else there is](product.md#what-makes-it-different).
 
-Nothing is built yet.
+**Status:** the design is written, and building has just started. There is nothing to install yet.
 
 - [product.md](product.md): what it's like, what agents and people can count on, and the first version.
 - [docs/design.md](docs/design.md): how it works.
 - [docs/design-discussion.md](docs/design-discussion.md): how the design got here, and what was turned down.
+- [development.md](development.md): how to work on it.
+
+[MIT licence](LICENSE).

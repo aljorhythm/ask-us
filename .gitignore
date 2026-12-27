@@ -1,0 +1,7 @@
+node_modules/
+*.log
+.env
+
+# Installed agent skills: restore with ask-us-skills-install
+.claude/skills
+.agents/

@@ -1,0 +1,16 @@
+#!/bin/bash
+# Before a push: ask-us-check (lint, typecheck, tests), the same as CI.
+# Git sets GIT_DIR and friends for a hook; clear them, or the tests' own git repos point back at this one.
+root="$(git rev-parse --show-toplevel)"
+unset $(git rev-parse --local-env-vars)
+cd "$root" && . ./commands.sh
+
+# A documentation-only push (every file *.md, todo/ or docs/) gets the documentation checks, not the tests.
+input=$(cat)
+if docs=$(node scripts/docs-only.mts --pre-push <<<"$input"); then
+  echo "Only documentation changed: documentation checks, not ask-us-check."
+  f=(); while IFS= read -r l; do f+=("$l"); done <<<"$docs"   # not mapfile: macOS's bash 3.2 lacks it
+  [ -z "$docs" ] || node scripts/doc-check.mts "${f[@]}" || exit 1
+  exit 0
+fi
+ask-us-check || { echo 'ask-us-check failed: fix it before pushing'; exit 1; }
