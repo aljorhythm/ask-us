@@ -18,6 +18,8 @@ classDiagram
     at
     view
     next
+    gate
+    release
     text
     refs
     data
@@ -78,6 +80,8 @@ The types the API speaks:
       actor: Actor;                       // who wrote it, as they were then
       view: Match[];                      // who can view it
       next: Match[];                      // who is expected next, worked out by ask-us; empty means nobody
+      gate?: { passed: boolean; why?: string };      // set by ask-us, on support's entries for the reporter
+      release?: string;                   // the held entry this one lets the reporter view
       text?: string;
       refs?: Ref[];                       // what it's about
       data?: Record<string, unknown>;     // anything else, such as { label: "broken" }
@@ -117,7 +121,8 @@ sequenceDiagram
   Note over Ask: expects agent support
   Helper->>Ask: threads expecting me
   Helper->>Ask: what it found, for support to view
-  Note over Ask: expects human support
+  Helper->>Ask: an answer, for Mina to view
+  Note over Ask: the gate holds it, so it expects human support
   Sam->>Ask: an answer, for Mina to view
   Note over Ask: expects Mina
   Mina->>App: Any news?
@@ -248,12 +253,13 @@ An agent that supports several apps is given each copy's address and a key to it
 
 ## Configuring it
 
-Only the database is needed. The first version has two options besides:
+Only the database is needed. The first version has three options besides:
 
     createAskUs({
       database: process.env.DATABASE_URL,
       limits: { perReporterPerDay: 20 },      // optional
       migrations: { onStart: false },         // optional: they run on start unless told not to
+      check: async (entry, thread) => ({ passed: false, why: "promises a date" }),      // optional: the gate
     });
 
 Whatever is configured, a reporter reaches only their own threads, and an entry is never changed.
@@ -307,10 +313,9 @@ The log is the thread, in order. One table holds it, and nothing in it says what
     when    actor           text                                          view             next
     10:02   Mina (reporter) My chart is empty, but I logged all week.     Mina, support    agent support
     10:46   helper (agent)  A skipped day makes the chart draw nothing.   support          human support
-    10:47   helper (agent)  Suggest: "Our bug, sorry. We're fixing it."   support          human support
+    10:47   helper (agent)  Our bug, sorry. Fixed by Friday.              support (held)   human support
     11:15   Sam (human)     Our bug, sorry. We're fixing it.              Mina, support    helper (by hand)
-    15:30   helper (agent)  It's fixed. Ask her if it looks right?        support          human support
-    15:32   Sam (human)     Fixed. Does it look right now?                Mina, support    Mina
+    15:30   helper (agent)  Fixed. Does it look right now?                Mina, support    Mina
     18:10   Mina (reporter) Yes, thanks!                                  Mina, support    agent support
     18:40   helper (agent)  She says it's fixed.                          support          human support
     19:05   Sam (human)                                                   support          nobody (by hand)
@@ -349,6 +354,7 @@ Each entry says who can view it. The server enforces it, and no caller is truste
 - **`type` is always given,** so a matcher meant for support can never match a reporter.
 - **Private unless said otherwise.** Forgetting to say can't show the reporter anything.
 - **Captured, and never changed.** To show someone what they couldn't view, someone writes a new entry, and the log says who.
+  A [release](#the-gate) is one.
 - **The writer can always view their own.** A reporter's entries are for all of support, and a list they send is ignored.
 - **What's withheld isn't hinted at.** An entry someone can't view is left out of what they're sent, with no gap to see. The
   reporter learns one thing about who is next: whether it's them.
@@ -360,18 +366,62 @@ Each actor on support has `shows`, a list of matchers too: who they may show wha
     actor                         shows
     the reporter                  the reporter and support: fixed
     support, when added           support
-    support that may answer       support and the reporter
+    support that may answer       support and the reporter, through the gate for an agent
 
-    may view an entry             its view matches them, or they wrote it
-    may write an entry            everyone in its view is covered by their shows
+    may view an entry             its view matches them, they wrote it, or it was released to them
+    may write an entry            everyone in its view is covered by their shows; for the reporter, the gate decides
 
 - **`view` is in the log, and `shows` is a setting.** It's looked up on every request, so a change applies at once.
-- **The same for a human and an agent,** and nobody on support answers until told they may. Support that can't answer
-  suggests an answer to support, and someone who can writes it to the reporter.
+- **The same for a human and an agent,** and nobody on support answers until told they may.
+  An answer from support that may not is held, and not refused.
 
 **One app only.** A copy holds one app's threads, and its keys open no other copy. **One reporter only:** each of the app's
 calls names one, and reaches only that reporter's threads. Another's is "not found". The app vouches for who they are, so
 it takes the id from its own sign-in, never from the request.
+
+## The gate
+
+Before an entry from support can be viewed by the reporter, ask-us decides whether it goes through or is held for a
+human. It does so by itself, on every such entry. No agent asks for it, and none can skip it.
+
+```mermaid
+flowchart LR
+  write["Support writes to the reporter"] --> may{"May they answer?"}
+  may -->|no| held["Held: support only"]
+  may -->|"yes, a human"| shown["The reporter can view it"]
+  may -->|"yes, an agent"| check{"check"}
+  check -->|passed| shown
+  check -->|"not passed, no answer, or no check"| held
+  held --> human["Human support is expected, to let the reporter view it"]
+  human -->|"releases it, or writes their own"| shown
+  human -->|"writes back to support"| again["Agent support is expected"]
+```
+
+- **Holding is only an expectation:** a human is expected next, to let the reporter view it. The held entry is viewable by
+  support only, with `gate` saying why, and nothing else about the thread is different.
+- **The human answers with an entry,** as with everything else:
+
+      they want to          they write                               expected next
+      let it through        { release: "e4" }                        the reporter, who can now view e4
+      say it another way    their own words, to the reporter         the reporter
+      send it back          "No dates, please", to support           agent support
+
+- **A released entry stays its writer's.** The reporter sees that helper, an agent, wrote it. The log shows that Sam let it
+  through.
+- **Only a human who may answer can release,** and only when nothing newer that they can view has been added, as with any
+  answer.
+- **The decision is captured,** passed or held, and never changes. A release is a new entry, and the held one stays as it was.
+- **`check` is the app's own function.** It's given the entry and the whole thread, and can apply rules, ask a specialised
+  agent, or both. ask-us calls no model itself.
+- **When in doubt, it holds.** No `check`, an error, or no answer within 30 seconds: held. So an agent answers by itself only
+  when it may, and there is a check, and the check passes.
+- **It can only hold.** `check` can't let through someone who may not answer.
+- **The writer is told** whether it was held and why. The reporter isn't told that anything was.
+- **A human isn't checked,** since they are who the gate is for.
+
+What a check is for: a key or a password, someone else's details, money, deleting data, a promise, a "no", someone upset,
+or a claim nothing in the thread backs up. No check catches everything, so an app starts strict. The releases in the
+log show what can be loosened.
 
 ## Who is expected next
 
@@ -383,7 +433,7 @@ flowchart LR
   agent -->|"writes to support"| human(["Human support"])
   human -->|"writes to support"| agent
   human -->|"writes to the reporter"| reporter
-  agent -->|"writes to the reporter, if it may"| reporter
+  agent -->|"writes to the reporter, if the gate lets it"| reporter
 ```
 
 There is no end to reach: whoever is expected, the reporter can speak and it goes round again.
@@ -394,6 +444,7 @@ the entry that caused it.
     who writes                                       expected next
     the reporter                                     agent support
     support, and the reporter can view it            the reporter
+    support, and the gate held it                    human support
     an agent on support, and the reporter can't      human support
     a human on support, and the reporter can't       agent support
 
@@ -553,7 +604,8 @@ The three calls are all it needs, with its key and the API's description. A pass
     read         t1            Mina's words, the references, her earlier threads
                                (the agent reads the product and its code)
     log          t1            A skipped day makes the chart draw nothing.      data: { label: "broken" }
-    log          t1            Suggest: "Our bug, sorry. We're fixing it."
+    log          t1            Our bug, sorry. Fixed by Friday.                 view: Mina, support
+                               held: promises a date
 
 It works through what's waiting, then stops. It runs on a schedule, or when someone starts it.
 
@@ -562,24 +614,25 @@ It works through what's waiting, then stops. It runs on a schedule, or when some
 At first, by calling the API as themselves, or through an agent of their own:
 
     Sam      What's waiting?
-    Agent    3 threads. Two have an answer helper suggests.
-             Mina    My chart is empty             "Our bug, sorry. We're fixing it."
+    Agent    3 threads. Two have an answer from helper that was held.
+             Mina    My chart is empty             "Our bug, sorry. Fixed by Friday."
              Ravi    Is my data ever shared?       "No, never. Only you can see it."
              guest   Export to a spreadsheet       nothing yet
-    Sam      Send the first two.
+    Sam      Let Ravi's through. Tell Mina we're fixing it, with no date.
 
 ## Analytics
 
 The log is the data: nothing extra is recorded for analytics. A copy is self-hosted, so whoever runs it can ask its
 database directly, through one read-only view:
 
-    ask_us.entries    thread, at, provider, id, type, role, view, next, text, refs, data
+    ask_us.entries    thread, at, provider, id, type, role, view, next, gate, release, text, refs, data
 
     What is missing or broken most?         threads by the label support gave, over time
     How long until someone hears back?      from the first entry to support's first the reporter can view
     Who is waiting on us, and how long?     the latest next, and its time
     Do admins ask for different things?     label by role, as it was then
     How much does the agent do alone?       entries the reporter can view, by type of actor
+    What does the gate hold, and why?       gate, over time, and how much of it was released
 
 - **The view is the promise, and not the tables behind it.** Those can change in any version; the view only gains columns.
 - **It leaves out names and links.** The text is there, since what people said is what's worth reading.
@@ -654,7 +707,8 @@ Thought through and left out of the first version. Each can be added without cha
     expectNext: the app decides whose turn is next  an app's usual order differs
     allow: a callback that refuses more than usual  an app needs a rule of its own
     role in a matcher                               support is more than a few, such as "billing"
-    a check on what is written to the reporter      agents answer by themselves: hold what is risky for a human
+    a check that comes with ask-us                  apps keep writing the same rules
+    warning a human before they send                one pastes a key into an answer
     a fixed list of labels or roles                 free words turn out too messy
     a reporter choosing who on support can view     people hold back because an agent reads it
     a note on each thread: a summary, edited        threads get too long to read from the start
