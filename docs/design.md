@@ -11,15 +11,16 @@ classDiagram
   direction LR
   class Thread {
     id
-    refs
     expectedNextActors
   }
   class Entry {
     id
     at
-    kind
-    text
+    view
     next
+    text
+    refs
+    data
   }
   class Actor {
     type
@@ -36,13 +37,12 @@ classDiagram
   Actor "1" *-- "1" Identity : who it is
 ```
 
-- **`kind`** is said, reply, draft, note, kind or next.
-- **`expectedNextActors`** is read from the log, and not stored beside it.
+- **Entries have no types.** What the person said, an answer to them and a remark between support are the same thing, and
+  differ in who wrote them and who can view them.
+- **`expectedNextActors`** is the last entry's `next`, and not stored beside the log.
 - **A thread has one reporter,** from its first entry to its last.
-- **Anything that happens is an entry made by an actor.** There is nothing else to a thread: no status beside the log, and
-  no other place where a reply or a note is kept.
-- **What an actor may write, and what they may read,** depends on which actor they are and the kind of entry
-  ([Who can read and write the log](#who-can-read-and-write-the-log)).
+- **Anything that happens is an entry made by an actor.** There is nothing else to a thread, and no status beside the log.
+- **Each entry carries its own view permission** ([Who can view an entry](#who-can-view-an-entry)).
 
 ## The interface
 
@@ -59,7 +59,7 @@ Support's side is the API and nothing else, for an agent or a human:
 
     GET  /threads?expecting=me                 what's waiting
     GET  /threads/:id                          one, with its log
-    POST /threads/:id/log                      { id, after, kind, text, next }
+    POST /threads/:id/log                      { id, after, view, next, text, refs, data }
 
 **The client has no support side on purpose.** An app has no use for it, and how support works, from where and with
 which tools, is up to whoever runs it.
@@ -70,15 +70,20 @@ The types the API speaks:
     type ActorType = "reporter" | "agent support" | "human support";
     type Actor     = { identity: Identity; type: ActorType; name?: string; role?: string };
     type Ref       = { kind: string; ref: string };
-    type Next      = ActorType | Identity;                 // an empty list means nobody
+    type Match     = { type: ActorType; identity?: Identity };      // a partial actor
 
-    type Said =
-      | { kind: "said" | "reply" | "draft" | "note"; text: string; next?: Next[] }
-      | { kind: "kind"; text: string; next?: Next[] }      // "broken", "missing"
-      | { kind: "next"; next: Next[] };
+    type Entry = {
+      id: string;
+      at: Date;
+      actor: Actor;                       // who wrote it, as they were then
+      view: Match[];                      // who can view it
+      next: Match[];                      // who is expected next, worked out by ask-us; empty means nobody
+      text?: string;
+      refs?: Ref[];                       // what it's about
+      data?: Record<string, unknown>;     // anything else, such as { label: "broken" }
+    };
 
-    type Entry  = Said & { id: string; at: Date; actor: Actor };
-    type Thread = { id: string; reporter: Actor; refs: Ref[]; log: Entry[]; expectedNextActors: Next[] };
+    type Thread = { id: string; reporter: Actor; log: Entry[]; expectedNextActors: Match[] };
 
     type Result<T> =
       | { ok: true;  value: T }
@@ -105,19 +110,19 @@ sequenceDiagram
   actor Mina as Mina's agent
   participant App
   participant Ask as ask-us
-  participant Helper as helper (may draft)
-  participant Sam as Sam (may reply)
+  participant Helper as helper (agent)
+  participant Sam as Sam (human)
   Mina->>App: My chart is empty
   App->>Ask: send, for Mina
   Note over Ask: expects agent support
   Helper->>Ask: threads expecting me
-  Helper->>Ask: log a note, then a draft
-  Note over Ask: expects support that may reply
-  Sam->>Ask: log a reply
+  Helper->>Ask: what it found, for support to view
+  Note over Ask: expects human support
+  Sam->>Ask: an answer, for Mina to view
   Note over Ask: expects Mina
   Mina->>App: Any news?
   App->>Ask: threads, for Mina
-  Ask-->>App: the reply, without the note or draft
+  Ask-->>App: only what Mina can view
   App-->>Mina: Sam replied
 ```
 
@@ -230,8 +235,9 @@ else. A copy is a few lines that import ask-us and configure it:
 With nothing to configure, the container image is those lines, ready to run.
 
     ask-us add app                            a key for the app's server
-    ask-us add agent helper   --may draft     a key; later: ask-us set helper --may reply
-    ask-us add human sam      --may reply     asks for a password
+    ask-us add agent helper                             a key; it shows what it writes to support only
+    ask-us add human sam --shows support,reporter       asks for a password; may answer the reporter
+    ask-us set helper --shows support,reporter          later, when it's trusted to
 
 - **A Postgres database of its own.** It can be on the server the app already uses. Only Postgres: there is no storage
   to swap.
@@ -288,6 +294,7 @@ Feedback can carry references to what it's about. ask-us keeps them and hands th
     }
 
 - **The app chooses the kinds.** ask-us gives them no meaning.
+- **They belong to an entry,** so whoever adds to a thread later can point to something too, such as a fix.
 - **A reference is not a copy.** What it points to stays in the app, under the app's own access rules. A reader who
   may open it does; one who may not sees only the reference.
 - **No secrets in a reference:** never a link that lets in whoever holds it.
@@ -295,22 +302,20 @@ Feedback can carry references to what it's about. ask-us keeps them and hands th
 
 ## Every thread has a log
 
-The log is the thread: what the person said, what was found, and any reply are all entries in it, in order.
+The log is the thread, in order. One table holds it, and nothing in it says what sort of entry each one is:
 
-    when    actor           entry                                              reporter sees it   expected next
-    10:02   Mina (reporter) said: My chart is empty, but I logged all week.    yes                agent support
-    10:46   helper (agent)  kind: broken                                       no
-    10:46   helper (agent)  note: a skipped day makes the chart draw nothing   no
-    10:47   helper (agent)  draft: Our bug, sorry. We're fixing it.            no                 Sam
-    11:15   Sam (human)     reply: Our bug, sorry. We're fixing it.            yes                helper
-    15:30   helper (agent)  draft: Fixed. Does it look right now?              no                 Sam
-    15:32   Sam (human)     reply: Fixed. Does it look right now?              yes                the reporter
-    18:10   Mina (reporter) said: Yes, thanks!                                 yes                agent support
-    18:40   helper (agent)  note: she says it's fixed                          no                 Sam
-    19:05   Sam (human)     next                                               no                 nobody
+    when    actor           text                                          view             next
+    10:02   Mina (reporter) My chart is empty, but I logged all week.     Mina, support    agent support
+    10:46   helper (agent)  A skipped day makes the chart draw nothing.   support          human support
+    10:47   helper (agent)  Suggest: "Our bug, sorry. We're fixing it."   support          human support
+    11:15   Sam (human)     Our bug, sorry. We're fixing it.              Mina, support    helper (by hand)
+    15:30   helper (agent)  It's fixed. Ask her if it looks right?        support          human support
+    15:32   Sam (human)     Fixed. Does it look right now?                Mina, support    Mina
+    18:10   Mina (reporter) Yes, thanks!                                  Mina, support    agent support
+    18:40   helper (agent)  She says it's fixed.                          support          human support
+    19:05   Sam (human)                                                   support          nobody (by hand)
 
 - **Entries are only added,** never changed or removed. A mistake is put right by a new entry.
-- **The reporter sees only `said` and `reply`.** The rest is for the app's side.
 - **The actor is captured in the entry,** as they were when they made it, and never looked up later:
 
       actor    identity  ask-us, a_7f3       actor    identity  app, u2
@@ -321,11 +326,52 @@ The log is the thread: what the person said, what was found, and any reply are a
   Someone renamed, given another role, or gone stays in the log as they were. If Mina was an admin when she said it and
   isn't now, the entry still says admin. What they were allowed to do isn't part of it
   ([Credentials, identity and permission](#credentials-identity-and-permission)).
-- **Who is taken from the key,** not from the entry. The app's key writes only `said`.
-- **Only someone who may reply writes a `reply`.** The server refuses it to anyone who may only draft.
-- **A reply carries who wrote it,** a name and whether that is a person or an agent, and the person sees both.
-- **A reply is optional.** Nothing waits for one.
+- **Who is taken from the credentials,** not from the entry.
+- **The reporter sees who answered,** by name, and whether that is a person or an agent.
+- **`data` is free.** ask-us keeps it, hands it to whoever can view the entry, and gives it no meaning. What support uses
+  to sort, such as a label, goes there.
 - **Deleting a thread deletes its log.**
+
+## Who can view an entry
+
+Each entry says who can view it. The server enforces it, and no caller is trusted to hide what it was sent.
+
+    who writes          who can view it, unless they say otherwise
+    the reporter        the reporter and all of support
+    support             support only
+
+- **It's a list of matchers.** A matcher is a partial actor: it matches whoever has every field it gives. An entry can be
+  viewed by whoever any of them matches.
+
+      { type: "human support" }                                                       any human on support
+      { type: "human support", identity: { provider: "ask-us", id: "h_2c9" } }        Sam
+
+- **`type` is always given,** so a matcher meant for support can never match a reporter.
+- **Private unless said otherwise.** Forgetting to say can't show the reporter anything.
+- **Captured, and never changed.** To show someone what they couldn't view, someone writes a new entry, and the log says who.
+- **The writer can always view their own.** A reporter's entries are for all of support, and a list they send is ignored.
+- **What's withheld isn't hinted at.** An entry someone can't view is left out of what they're sent, with no gap to see. The
+  reporter learns one thing about who is next: whether it's them.
+
+### Who may write what
+
+Each actor on support has `shows`, a list of matchers too: who they may show what they write to.
+
+    actor                         shows
+    the reporter                  the reporter and support: fixed
+    support, when added           support
+    support that may answer       support and the reporter
+
+    may view an entry             its view matches them, or they wrote it
+    may write an entry            everyone in its view is covered by their shows
+
+- **`view` is in the log, and `shows` is a setting.** It's looked up on every request, so a change applies at once.
+- **The same for a human and an agent,** and nobody on support answers until told they may. Support that can't answer
+  suggests an answer to support, and someone who can writes it to the reporter.
+
+**One app only.** A copy holds one app's threads, and its keys open no other copy. **One reporter only:** each of the app's
+calls names one, and reaches only that reporter's threads. Another's is "not found". The app vouches for who they are, so
+it takes the id from its own sign-in, never from the request.
 
 ## Who is expected next
 
@@ -333,42 +379,50 @@ A thread has no status, and is never "resolved". It is a conversation that expec
 
 ```mermaid
 flowchart LR
-  reporter(["Reporter"]) -->|said| agent(["Agent support"])
-  agent -->|draft| may(["Support that may reply"])
-  may -->|reply| reporter
-  agent -->|"reply, if it may"| reporter
+  reporter(["Reporter"]) --> agent(["Agent support"])
+  agent -->|"writes to support"| human(["Human support"])
+  human -->|"writes to support"| agent
+  human -->|"writes to the reporter"| reporter
+  agent -->|"writes to the reporter, if it may"| reporter
 ```
 
 There is no end to reach: whoever is expected, the reporter can speak and it goes round again.
 
-An entry can say who is expected next. A thread's `expectedNextActors` is what the latest entry to say so said.
+**It's worked out after every log.** Nobody has to say it, and there is no separate record of it: it's kept on
+the entry that caused it.
 
-    entry                expected next, unless the entry says otherwise
-    said                 agent support
-    draft                support that may reply
-    reply                the reporter
-    note, kind           as before
-    next                 whoever it names: set by hand, with nothing else said
+    who writes                                       expected next
+    the reporter                                     agent support
+    support, and the reporter can view it            the reporter
+    an agent on support, and the reporter can't      human support
+    a human on support, and the reporter can't       agent support
+
+- **An answer waits for the reporter.** Once they are expected, a remark between support doesn't take the turn from them.
+- **If support has no agents,** humans are expected in their place, and the other way round.
+
+A thread's `expectedNextActors` is its last entry's `next`.
 
 - **It's captured in the entry,** like the actor, when the entry is made. Changing the rules later changes whose turn it
   is from the next entry on, and in no thread before it.
-- **It sets itself,** as above, and an actor can set it by hand, with a `next` entry or along with any other. The log
+- **It can be set by hand,** when the writer knows better. That is an entry too, with something to say or without, so the log
   shows who did.
-- **It names a role or one actor, or nobody.** "Agent support" is any of them; "Sam" is Sam.
+- **It's a list of matchers,** as `view` is: any agent on support, or Sam, or nobody.
 - **It's an expectation, and not a gate.** Anyone who may log still can, whoever is expected.
-- **It goes back and forth.** The reporter speaks and support is next; support replies and the reporter is next. So a
-  thread that expects the reporter is also how their agent knows there is something new to tell them.
-- **Nobody is expected** only when an entry says so, such as a note after a "thanks". It means nothing is owed, not that
+- **It goes back and forth.** The reporter speaks and support is next; support answers and the reporter is next.
+  A thread that expects the reporter is also how their agent knows there is something new to tell them.
+- **An agent that has done its part** isn't given the thread again until someone else writes.
+- **Nobody is expected** only when someone sets it, such as after a "thanks". It means nothing is owed, not that
   it's settled.
 - **The reporter can always ask again,** in the same thread, whoever is expected and however long it has been. Support is
   then expected again.
 - **Being expected never runs out.** A reporter who doesn't answer isn't chased, and their thread isn't closed for it. It
   waits, out of support's way, since it isn't support that is expected.
-- **"It's meant to do that" is a reply, and not an ending.** The reporter still didn't get what they needed, so support
-  notes what confused them: several people confused by the same thing is something the app needs to know.
+- **"It's meant to do that" is an answer, and not an ending.** The reporter still didn't get what they needed, so support
+  writes down what confused them: several people confused by the same thing is something the app needs to know.
 
-      support    reply: It's meant to do that, because…     expected next: the reporter
-      reporter   said: But then how do I get my total?      expected next: agent support
+      support    It's meant to do that, because…       expected next: the reporter
+      reporter   But then how do I get my total?       expected next: agent support
+
 - **Finding work is one question,** the same for every actor: which threads expect me? Support asks it on each pass. The
   reporter's agent learns from it that support asked them something.
 - **A thread that waits too long** on someone shows by the time of its last entry.
@@ -376,18 +430,19 @@ An entry can say who is expected next. A thread's `expectedNextActors` is what t
 
 ### Who may pass the turn to whom
 
-    actor                         may speak                         may pass the turn to
-    the reporter                  any time                          support, human support, or nobody
-    support that may draft        any time, never to the reporter   anyone on support
-    support that may reply        any time                          anyone on support, the reporter, or nobody
+    actor                      may pass the turn to
+    the reporter               agent support, human support, or nobody
+    support                    anyone on support
+    support that may answer    anyone on support, the reporter, or nobody
 
-Speaking is never limited by whose turn it is. Passing the turn has three rules, which the server keeps:
+Writing is never limited by whose turn it is. Setting it by hand has three rules, which the server keeps:
 
-- **The reporter can ask for a human,** and human support is then expected. If no human has been
-  added, that is any support that may reply.
-- **Whoever may only draft can't pass it to nobody.** An agent that is wrong, or tricked by what it read, can't make a
+- **The reporter can ask for a human,** and human support is then expected. If no human has been added, that is agent
+  support.
+- **Whoever may not answer can't pass it to nobody.** An agent that is wrong, or tricked by what it read, can't make a
   thread go quiet without someone seeing it.
-- **It passes to the reporter only when there is a reply for them to read,** newer than the last thing they said.
+- **An entry can only expect those who can view it,** so the turn passes to the reporter only with something for them to
+  read.
 
 The reporter can end it too: "thanks, that's all" passes it to nobody, and they can still come back.
 
@@ -464,8 +519,8 @@ flowchart LR
 - **A reporter's provider is the app,** however they signed in to it. If it were Google, someone who changed how they
   sign in would lose their threads.
 - **Identity grants nothing.** A name, a type or a role is a label. "Team admin" opens no gate.
-- **`allow` is the one place permission is decided,** on every request, as things are now. Its rules are the table below
-  and [Who may pass the turn to whom](#who-may-pass-the-turn-to-whom).
+- **`allow` is the one place permission is decided,** on every request, as things are now. Its rules are
+  [Who may write what](#who-may-write-what) and [Who may pass the turn to whom](#who-may-pass-the-turn-to-whom).
 
 **In the first version all three are inside ask-us, and run on each request.** A caller sends its credentials each
 time, and the app says which reporter it is acting for:
@@ -479,38 +534,15 @@ access at once. Credentials are in every request, so anything beyond one machine
 
 Tokens that are handed out come with the first thing that needs them: screens, or OIDC.
 
-## Who can read and write the log
-
-Access is set for each kind of entry, and the server enforces it. No caller is trusted to hide what it was sent.
-
-    entry            the reporter, through the app  support that may draft    support that may reply
-    said             read, write                    read                      read
-    reply            read                           read                      read, write
-    draft            -                              read, write               read, write
-    note             -                              read, write               read, write
-    kind             -                              read, write               read, write
-    next             -                              read, write               read, write
-
-What support may do is set the same way for a human and an agent. An agent may only draft unless told otherwise.
-
-- **One app only.** A copy holds one app's feedback, and its keys open no other copy.
-- **One person only.** Each of the app's calls names one reporter, and gets only that person's logs. The app vouches for who
-  they are: ask-us can't check, so the app takes the id from its own sign-in, never from the request.
-- **Closed unless opened.** An entry of a kind not listed here is never sent to the app's key.
-- **The reporter learns one thing about who is next:** whether it's them.
-- **What's withheld isn't hinted at.** The app's key isn't told that notes or drafts exist, and another person's feedback
-  answers "not found".
-
 ## The support side
 
 Support does four things: see what's waiting, open a thread, log to it, and look up a reporter. A human and an agent use
 the same API for all four.
 
-- **Everything support does to a thread is one call,** adding an entry. A reply, a note, a draft, and sorting differ only
-  by their kind.
+- **Everything support does to a thread is one call,** adding an entry.
 - **What's waiting for someone** is the threads that expect them ([Who is expected next](#who-is-expected-next)).
-- **Nobody answers over anybody.** An entry says which one it comes after, the last its writer saw. If something has been
-  added since, a `reply` or a `draft` is refused, and the writer reads that first.
+- **Nobody answers over anybody.** An entry the reporter can view says which one it comes after, the last its writer saw. If
+  something its writer can view has been added since, it's refused, and the writer reads that first.
 - **Looking up a reporter** is listing their threads.
 
 ### For an agent
@@ -520,9 +552,8 @@ The three calls are all it needs, with its key and the API's description. A pass
     what's waiting             3 threads
     read         t1            Mina's words, the references, her earlier threads
                                (the agent reads the product and its code)
-    log          t1  kind      broken
-    log          t1  note      a skipped day makes the chart draw nothing
-    log          t1  draft     Our bug, sorry. We're fixing it.
+    log          t1            A skipped day makes the chart draw nothing.      data: { label: "broken" }
+    log          t1            Suggest: "Our bug, sorry. We're fixing it."
 
 It works through what's waiting, then stops. It runs on a schedule, or when someone starts it.
 
@@ -531,10 +562,10 @@ It works through what's waiting, then stops. It runs on a schedule, or when some
 At first, by calling the API as themselves, or through an agent of their own:
 
     Sam      What's waiting?
-    Agent    3 threads. Two have a draft from helper.
+    Agent    3 threads. Two have an answer helper suggests.
              Mina    My chart is empty             "Our bug, sorry. We're fixing it."
              Ravi    Is my data ever shared?       "No, never. Only you can see it."
-             guest   Export to a spreadsheet       no draft
+             guest   Export to a spreadsheet       nothing yet
     Sam      Send the first two.
 
 ## Analytics
@@ -542,13 +573,13 @@ At first, by calling the API as themselves, or through an agent of their own:
 The log is the data: nothing extra is recorded for analytics. A copy is self-hosted, so whoever runs it can ask its
 database directly, through one read-only view:
 
-    ask_us.entries    thread, at, provider, id, type, role, kind, text, next
+    ask_us.entries    thread, at, provider, id, type, role, view, next, text, refs, data
 
-    What is missing or broken most?         threads by kind, over time
-    How long until someone hears back?      from the first said to the first reply
+    What is missing or broken most?         threads by the label support gave, over time
+    How long until someone hears back?      from the first entry to support's first the reporter can view
     Who is waiting on us, and how long?     the latest next, and its time
-    Do admins ask for different things?     kind by role, as it was then
-    How much does the agent do alone?       replies by type
+    Do admins ask for different things?     label by role, as it was then
+    How much does the agent do alone?       entries the reporter can view, by type of actor
 
 - **The view is the promise, and not the tables behind it.** Those can change in any version; the view only gains columns.
 - **It leaves out names and links.** The text is there, since what people said is what's worth reading.
@@ -565,7 +596,8 @@ Sending is easy, and an agent can send in a loop, so ask-us limits it.
     limit                              default
     entries from one reporter          20 a day
     entries from all reporters         500 a day
-    length of one entry                4,000 characters
+    text of one entry                  4,000 characters
+    refs and data of one entry         4 KB
 
 - **The limits are in ask-us,** so an app gets them without writing any. Each is a setting.
 - **A retry doesn't count.** The same id is the same feedback.
@@ -588,19 +620,18 @@ Nothing expires by itself: threads are kept until that call. For a guest, the ap
     The app's key, and the reporter it is for
       POST   /threads                  start one: what they said, and references
       POST   /threads/:id/log          add what they said next
-      GET    /threads                  theirs, with what they said and the replies
+      GET    /threads                  theirs, with the entries they can view
       DELETE /reporter                 their account is gone, so is what they said
 
     Support's credentials: a key, or a username and password
-      GET    /threads                  list: expecting me, expecting anyone, or by kind or reporter
-      GET    /threads/:id              one, with its whole log
-      POST   /threads/:id/log          { kind, text, after, next }: a note, a draft, a kind, who is next, or a reply if they may
+      GET    /threads                  list: expecting me, expecting anyone, or by reporter
+      GET    /threads/:id              one, with the entries they can view
+      POST   /threads/:id/log          { id, after, view, next, text, refs, data }
 
 What a thread holds:
 
-- **Its log,** starting with the person's words as they said them. They are never asked to pick a kind.
+- **Its log,** starting with the person's words as they said them. They are never asked to pick a category.
 - **Its reporter:** the app's own opaque id, and a name and a link if the app gives them. Never an email address.
-- **References** to what it's about.
 
 The `ask-us` package, in TypeScript, wraps the app's calls ([Adding it to an app](#adding-it-to-an-app)).
 
@@ -621,14 +652,21 @@ Thought through and left out of the first version. Each can be added without cha
 
     what                                            when it's worth adding
     expectNext: the app decides whose turn is next  an app's usual order differs
-    allow: the app refuses more than usual          an app needs a rule of its own
-    a fixed list of kinds or roles                  free words turn out too messy
+    allow: a callback that refuses more than usual  an app needs a rule of its own
+    role in a matcher                               support is more than a few, such as "billing"
+    a check on what is written to the reporter      agents answer by themselves: hold what is risky for a human
+    a fixed list of labels or roles                 free words turn out too messy
+    a reporter choosing who on support can view     people hold back because an agent reads it
+    a note on each thread: a summary, edited        threads get too long to read from the start
     grouping threads about the same thing           there are too many to see it by reading
     tokens that are handed out, and OIDC            screens, or a team with its own sign-in
     screens: what's waiting, and one thread         support wants to work without an agent
-    roles on support, such as "billing"             support is more than a few
     telling an actor they are expected              looking on a schedule is too slow
     asking the app which accounts are gone          an app can't be relied on to call DELETE
     deleting old threads by age                     an app has to, or guests' threads pile up
 
-An app's own rule could only refuse what is usually allowed, and never allow what is usually refused.
+The note would sit beside the log and be the one thing that is edited. The log stays as it is, so a summary that is wrong
+can always be checked against what was said.
+
+`view` and `next` stay matchers, and never callbacks: they are kept in the log, sent over HTTP and searched. A callback
+could only refuse what is usually allowed, and never allow what is usually refused.
