@@ -54,12 +54,13 @@ client covers the app's side of it, always for one reporter:
     const mina = askUs({ url, key }).for({ id: "u2", name: "Mina" });
 
     mina.send({ id, text, refs, thread })      // start a thread, or add to one
-    mina.threads()                             // theirs, with any replies
+    mina.threads()                             // theirs: the first and last entry of each
+    mina.thread(id)                            // one, with its whole log
     mina.forget()                              // delete everything of theirs
 
 Support's side is the API and nothing else, for an agent or a human:
 
-    GET  /threads?expecting=me                 what's waiting
+    GET  /threads?expectedActor=me             what's waiting
     GET  /threads/:id                          one, with its log
     POST /threads/:id/log                      { id, after, view, next, text, refs, data }
 
@@ -87,12 +88,12 @@ The types the API speaks:
       data?: Record<string, unknown>;     // anything else, such as { label: "broken" }
     };
 
-    type Thread = { id: string; reporter: Actor; log: Entry[]; expectedNextActors: Match[] };
+    type Thread  = { id: string; reporter: Actor; expectedNextActors: Match[]; log: Entry[] };
+    type Listed  = { id: string; reporter: Actor; expectedNextActors: Match[]; first: Entry; last: Entry };
 
     type Result<T> =
       | { ok: true;  value: T }
-      | { ok: false; why: "too many"; retryAt: Date }
-      | { ok: false; why: "not allowed" | "not found" | "something newer" | "unreachable" };
+      | { ok: false; code: string; message: string; retryAt?: Date };      // the API's codes, or "unreachable"
 
 - **The app can't make a call without saying who it's for,** so it's harder to mix two people up.
 - **Every call of the client answers with a `Result`,** and never throws.
@@ -171,7 +172,7 @@ sequenceDiagram
 
 - **It adds two things, the app's key and the reporter,** and takes out the person's sign-in and anything the request
   claims about who it is. ask-us never sees the app's cookies or tokens.
-- **It passes on three calls:** start a thread, add to one, and list their own. Deleting a reporter isn't one of them:
+- **It passes on four calls:** start a thread, add to one, list their own, and read one. Deleting a reporter isn't one of them:
   the app does that itself.
 - **It is for reporters.** How support reaches ask-us is up to whoever runs it, and ask-us has no opinion on it: support
   needs the address and its credentials, wherever it is.
@@ -591,10 +592,36 @@ Support does four things: see what's waiting, open a thread, log to it, and look
 the same API for all four.
 
 - **Everything support does to a thread is one call,** adding an entry.
-- **What's waiting for someone** is the threads that expect them ([Who is expected next](#who-is-expected-next)).
+- **What's waiting for someone** is the threads that expect them ([Finding work](#finding-work)).
 - **Nobody answers over anybody.** An entry the reporter can view says which one it comes after, the last its writer saw. If
   something its writer can view has been added since, it's refused, and the writer reads that first.
-- **Looking up a reporter** is listing their threads.
+- **Looking up a reporter** is listing their threads: `GET /threads?reporter=u2`.
+
+### Finding work
+
+    GET /threads?expectedActor=me&limit=100&sortBy=earliestLastLog
+
+- **ask-us calls nobody.** Whoever is expected asks, as often as they like. There is no queue beside the log, and nothing
+  to subscribe to.
+- **`me` is whoever is asking,** by their credentials: every thread whose `next` matches them.
+- **`sortBy=earliestLastLog` puts the longest wait first,** so no thread is left behind by newer ones.
+- **The list empties itself.** Someone who writes to a thread passes the turn, and it leaves their list. The next 100 are
+  the same request again.
+- **It's cheap to ask when there's nothing.** A small scheduled script can ask first, and start an agent only when a thread
+  comes back.
+- **The reporter's side is the same request,** through the app's own host. The threads that expect them are the ones with an
+  answer to read:
+
+      GET https://app.example/ask-us/threads?expectedActor=me
+
+  Their agent, a page in the app or a script of their own can ask it, with the app's own sign-in. The last entry is then
+  the last one they can view, so its time gives nothing else away.
+
+    parameter        values                                      when left out
+    expectedActor    me                                          any thread the caller may view
+    reporter         a reporter's id, for support only           any reporter
+    limit            1 to 100                                    100
+    sortBy           earliestLastLog, latestLastLog              earliestLastLog
 
 ### For an agent
 
@@ -670,26 +697,94 @@ Nothing expires by itself: threads are kept until that call. For a guest, the ap
 
 ## The API in the first version
 
-    The app's key, and the reporter it is for
-      POST   /threads                  start one: what they said, and references
-      POST   /threads/:id/log          add what they said next
-      GET    /threads                  theirs, with the entries they can view
-      DELETE /reporter                 their account is gone, so is what they said
+    call                      a reporter, through the app     support
+    POST   /threads           start one                       -
+    POST   /threads/:id/log   add to theirs                   add to any
+    GET    /threads           theirs                          all, filtered and sorted (Finding work)
+    GET    /threads/:id       one of theirs                   any
+    DELETE /reporter          the app's own code only         -
+    GET    /openapi.json      the description, for agents and for making clients
+    GET    /health            whether it's up
 
-    Support's credentials: a key, or a username and password
-      GET    /threads                  list: expecting me, expecting anyone, or by reporter
-      GET    /threads/:id              one, with the entries they can view
-      POST   /threads/:id/log          { id, after, view, next, text, refs, data }
+- **`GET /threads/:id` gives the whole log:** every entry the caller may view, in order.
+- **`GET /threads` gives each thread's first and last entry,** out of those, with its reporter and who is expected next. A
+  list of 100 stays small, and still says what was asked and where it stands.
+- **The person's words come as they said them.** They are never asked to pick a category, and ask-us never asks for an
+  email address.
 
-What a thread holds:
+### Who is calling
 
-- **Its log,** starting with the person's words as they said them. They are never asked to pick a category.
-- **Its reporter:** the app's own opaque id, and a name and a link if the app gives them. Never an email address.
+    support       Authorization: Bearer <key>, or Basic <username and password>
+    the app       Authorization: Bearer <key>
+                  Ask-Us-Reporter: id=u2&name=Mina&role=team%20admin
 
-The `ask-us` package, in TypeScript, wraps the app's calls ([Adding it to an app](#adding-it-to-an-app)).
+The reporter is URL-encoded, so any name works, and only `id` is required. The app's key without it is refused, and so is
+the header from anyone else.
 
-An agent on support is a session run where the app's code already is, with a key of its own. ask-us doesn't run it, and
-knows it only by its key.
+### Writing
+
+    POST /threads/t1/log
+    {
+      "id": "e4",
+      "after": "e3",
+      "text": "Our bug, sorry. Fixed by Friday.",
+      "view": [{ "type": "reporter" }, { "type": "agent support" }, { "type": "human support" }]
+    }
+
+    201
+    {
+      "entry": {
+        "id": "e4",
+        "gate": { "passed": false, "why": "promises a date" },
+        "view": [{ "type": "agent support" }, { "type": "human support" }],
+        "next": [{ "type": "human support" }],
+        ...
+      }
+    }
+
+- **Only `id` is always needed,** with at least one of `text`, `refs`, `data`, `next` or `release`. `after` is needed when
+  support writes something for the reporter to view, or releases it.
+- **The answer is the entry as it was kept,** with what ask-us worked out: the actor, the time, the gate and who is next.
+- **A held reply is a success.** It was kept, and the answer says why it was held.
+- **Starting a thread is the same,** and the answer is the thread.
+- **The caller makes the `id`.** Sending the same one again with the same content gives the first answer again, so a retry is
+  safe.
+
+### Errors
+
+One shape, with a message that says what to do next, since it's often an agent that reads it:
+
+    409
+    { "error": { "code": "newer_entry", "message": "Mina wrote after e3. Read the thread, then answer." } }
+
+    status   code              when
+    400      invalid           a field is missing or wrong
+    401      unknown_caller    the credentials aren't known
+    403      not_allowed       the actor may not do this
+    404      not_found         it isn't there, or isn't theirs: the answer is the same
+    409      newer_entry       something they can view was added after the one they saw
+    409      id_reused         the same id, with different content
+    413      too_long          over the limit for one entry
+    429      too_many          over a limit for the day, with retryAt
+
+### Changes to it
+
+Fields and calls are only added, so an app and its copy can be upgraded apart. A caller ignores fields it doesn't know. A
+change that would break one gets a path of its own.
+
+## Storage
+
+One Postgres database, and three tables:
+
+    threads    id, reporter
+    entries    thread, order in it, and the entry
+    support    each actor: name, type, key or password (hashed), shows
+
+- **Entries have one order.** Writing locks the thread, so two writers at once come one after the other, and the second is
+  told if that matters (`newer_entry`).
+- **The database refuses to change an entry,** and not only the code. Nothing but deleting a reporter removes one.
+- **Who is expected is read from the last entry,** with an index. A copy on the thread is added only if that is too slow.
+- **Deleting a reporter really deletes:** their threads and everything in them. A backup keeps it until that backup goes.
 
 ## Rules
 
@@ -715,7 +810,8 @@ Thought through and left out of the first version. Each can be added without cha
     grouping threads about the same thing           there are too many to see it by reading
     tokens that are handed out, and OIDC            screens, or a team with its own sign-in
     screens: what's waiting, and one thread         support wants to work without an agent
-    telling an actor they are expected              looking on a schedule is too slow
+    notifications, for support or the reporter      asking is too slow, or people don't think to ask
+    asking for the page after the first 100         a list is read without writing to its threads
     asking the app which accounts are gone          an app can't be relied on to call DELETE
     deleting old threads by age                     an app has to, or guests' threads pile up
 
