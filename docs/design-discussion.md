@@ -16,7 +16,8 @@ A record of the discussion on 2026-12-27 that started this repository: what chan
 7. **Agents first, at both ends.** The person's agent sends with the person's yes. On the app's side, support is a role an
    agent or a person can fill, and whether each may reply is a permission.
 8. **References, not copies.** Feedback points to its context, and ask-us never opens what it points to.
-9. **The feedback is its log.** A reply is an entry like any other, and access is set for each kind of entry.
+9. **The feedback is its log.** At first there were kinds of entry (a reply, a draft, a note), with access set
+   for each kind. Then the kinds went: every entry is the same, and says who can view it and who is expected next.
 10. **Nothing is closed.** Closing serves whoever is measured on a queue, and not the person asking. A thread says who is
     expected next, and leaves support's list when that isn't support.
 
