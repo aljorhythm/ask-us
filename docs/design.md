@@ -2,7 +2,8 @@
 
 The technical design behind [product.md](../product.md), which says what it's for and comes first where the two differ.
 
-**Status:** draft. Nothing is built, and the names in the examples are a sketch.
+**Status:** the first loop is built: start a thread, find it, answer it and read the answer, over HTTP. What isn't yet is in
+[todo/](../todo/README.md), and until then its names here are a sketch.
 
 ## The model
 
@@ -241,7 +242,7 @@ else. A copy is a few lines that import ask-us and configure it:
 With nothing to configure, the container image is those lines, ready to run.
 
     ask-us add app                            a key for the app's server
-    ask-us add agent helper                             a key; it shows what it writes to support only
+    ask-us add agent helper                   a key; it shows what it writes to support only
     ask-us add human sam --shows support,reporter       asks for a password; may answer the reporter
     ask-us set helper --shows support,reporter          later, when it's trusted to
 
@@ -725,7 +726,7 @@ the header from anyone else.
 
     POST /threads/t1/log
     {
-      "id": "e4",
+      "id": "e4",            // a UUID: shortened here
       "after": "e3",
       "text": "Our bug, sorry. Fixed by Friday.",
       "view": [{ "type": "reporter" }, { "type": "agent support" }, { "type": "human support" }]
@@ -747,7 +748,7 @@ the header from anyone else.
 - **The answer is the entry as it was kept,** with what ask-us worked out: the actor, the time, the gate and who is next.
 - **A held reply is a success.** It was kept, and the answer says why it was held.
 - **Starting a thread is the same,** and the answer is the thread.
-- **The caller makes the `id`.** Sending the same one again with the same content gives the first answer again, so a retry is
+- **The caller makes the `id`,** a UUID, so a clash says nothing about an entry they can't view. Sending the same one again with the same content gives the first answer again, so a retry is
   safe.
 
 ### Errors
@@ -778,7 +779,7 @@ One Postgres database, and three tables:
 
     threads    id, reporter
     entries    thread, order in it, and the entry
-    support    each actor: name, type, key or password (hashed), shows
+    callers    the app and each actor on support: name, type, key or password (hashed), shows
 
 - **Entries have one order.** Writing locks the thread, so two writers at once come one after the other, and the second is
   told if that matters (`newer_entry`).

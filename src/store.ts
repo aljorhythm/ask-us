@@ -1,0 +1,141 @@
+import { createHash, randomUUID } from "node:crypto";
+import { z } from "zod";
+import { covers, matchesAny, sameIdentity, type Actor, type Match } from "./actor.ts";
+import { support } from "./callers.ts";
+import { Entry, expected, Matcher, sent, Thread, type NewEntry } from "./entry.ts";
+import { Failure } from "./failure.ts";
+import { nextAfter } from "./next.ts";
+import type { Query, Sql } from "./sql.ts";
+
+const everyone: Match[] = [{ type: "reporter" }, ...support];
+
+/** Someone reading or writing, and what they may do now. */
+export type Someone = { actor: Actor; shows: Match[] };
+
+export async function startThread(sql: Sql, reporter: Someone, entry: NewEntry) {
+  return sql.transaction(async (tx) => {
+    // Two retries at once: the second waits here, then finds the first's thread.
+    await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [entry.id]);
+    const again = await earlier(tx, reporter.actor, entry);
+    if (again) return whole(tx, reporter.actor, again.thread);
+    const id = randomUUID();
+    await tx.query("INSERT INTO ask_us.threads (id, reporter_id, reporter) VALUES ($1, $2, $3)", [id, reporter.actor.identity.id, JSON.stringify(reporter.actor)]);
+    await append(tx, reporter, id, [], entry);
+    return whole(tx, reporter.actor, id);
+  });
+}
+
+export async function addEntry(sql: Sql, writer: Someone, threadId: string, entry: NewEntry) {
+  return sql.transaction(async (tx) => {
+    await reach(tx, writer.actor, threadId, "FOR UPDATE"); // one writer at a time, so entries have one order
+    const again = await earlier(tx, writer.actor, entry, threadId);
+    if (again) return sent(again.entry, writer.actor);
+    const log = await readLog(tx, threadId);
+    return sent(await append(tx, writer, threadId, log, entry), writer.actor);
+  });
+}
+
+export async function readThread(sql: Query, reader: Actor, id: string) {
+  await reach(sql, reader, id);
+  return whole(sql, reader, id);
+}
+
+export type Filter = { expectedActor?: "me" | undefined; reporter?: string | undefined; limit: number; sortBy: "earliestLastLog" | "latestLastLog" };
+
+/** Threads with the first and last entry their reader can view, by the time of that last one. */
+export async function listThreads(sql: Query, reader: Actor, filter: Filter) {
+  const canView = "(ask_us.matches(e.view, $1, $2::jsonb) OR e.actor->'identity' = $2::jsonb)";
+  const rows = await sql.query(
+    `SELECT t.id, t.reporter, now_.next, to_json(first_) AS first, to_json(last_) AS last
+     FROM ask_us.threads t
+     CROSS JOIN LATERAL (SELECT e.next FROM ask_us.entries e WHERE e.thread = t.id ORDER BY e.n DESC LIMIT 1) now_
+     CROSS JOIN LATERAL (SELECT e.* FROM ask_us.entries e WHERE e.thread = t.id AND ${canView} ORDER BY e.n LIMIT 1) first_
+     CROSS JOIN LATERAL (SELECT e.* FROM ask_us.entries e WHERE e.thread = t.id AND ${canView} ORDER BY e.n DESC LIMIT 1) last_
+     WHERE ($3::text IS NULL OR t.reporter_id = $3) AND (NOT $4::boolean OR ask_us.matches(now_.next, $1, $2::jsonb))
+     ORDER BY last_.at ${filter.sortBy === "earliestLastLog" ? "ASC" : "DESC"}, t.id
+     LIMIT $5`,
+    [reader.type, JSON.stringify(reader.identity), reader.type === "reporter" ? reader.identity.id : (filter.reporter ?? null), filter.expectedActor === "me", filter.limit],
+  );
+  const Listed = Thread.extend({ next: z.array(Matcher), first: Entry, last: Entry });
+  return z.array(Listed).parse(rows).map(({ id, reporter, next, first, last }) => ({
+    id,
+    reporter,
+    expectedNextActors: expected(next, reader),
+    first: sent(first, reader),
+    last: sent(last, reader),
+  }));
+}
+
+export async function forget(sql: Query, reporter: Actor): Promise<void> {
+  await sql.query("DELETE FROM ask_us.threads WHERE reporter_id = $1", [reporter.identity.id]);
+}
+
+/** The thread, if they can reach it. One that isn't theirs answers the same as one that isn't there. */
+async function reach(sql: Query, who: Actor, id: string, lock = ""): Promise<Thread> {
+  const rows = z.array(Thread).parse(await sql.query(`SELECT id, reporter FROM ask_us.threads WHERE id = $1 ${lock}`, [id]));
+  const thread = rows[0];
+  if (!thread || (who.type === "reporter" && !sameIdentity(thread.reporter.identity, who.identity))) throw new Failure("not_found", "There is no such thread.");
+  return thread;
+}
+
+const canView = (reader: Actor) => (e: Entry) => matchesAny(e.view, reader) || sameIdentity(e.actor.identity, reader.identity);
+
+async function readLog(sql: Query, thread: string): Promise<Entry[]> {
+  return z.array(Entry).parse(await sql.query("SELECT * FROM ask_us.entries WHERE thread = $1 ORDER BY n", [thread]));
+}
+
+async function whole(sql: Query, reader: Actor, id: string) {
+  const { reporter } = await reach(sql, reader, id);
+  const log = await readLog(sql, id);
+  return { id, reporter, expectedNextActors: expected(log.at(-1)?.next ?? [], reader), log: log.filter(canView(reader)).map((e) => sent(e, reader)) };
+}
+
+const hashOf = (thread: string | undefined, entry: NewEntry) => createHash("sha256").update(JSON.stringify([thread ?? "new", entry])).digest("hex");
+
+/** What was kept the first time this entry was sent, if it was: a retry gets the same answer. */
+async function earlier(tx: Query, writer: Actor, entry: NewEntry, thread?: string): Promise<{ thread: string; entry: Entry } | undefined> {
+  const rows = z.array(Entry.extend({ thread: z.string(), sent: z.string() })).parse(await tx.query("SELECT * FROM ask_us.entries WHERE id = $1", [entry.id]));
+  const found = rows[0];
+  if (!found) return undefined;
+  if (found.sent !== hashOf(thread, entry) || !sameIdentity(found.actor.identity, writer.identity)) throw new Failure("id_reused", "This id was used for something else. Make a new one.");
+  return { thread: found.thread, entry: Entry.parse(found) };
+}
+
+async function append(tx: Query, writer: Someone, thread: string, log: Entry[], entry: NewEntry): Promise<Entry> {
+  const { view, gate } = decide(writer, log, entry);
+  const held = gate?.passed === false;
+  const next = nextAfter({ writer: writer.actor.type, view, held, before: log.at(-1)?.next ?? [], staffed: await staffed(tx) });
+  const json = (value: unknown) => (value === undefined ? null : JSON.stringify(value));
+  const rows = await tx.query(
+    `INSERT INTO ask_us.entries (thread, n, id, actor, view, next, gate, text, refs, data, sent)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
+    [thread, log.length + 1, entry.id, json(writer.actor), json(view), json(next), json(gate), entry.text ?? null, json(entry.refs), json(entry.data), hashOf(log.length ? thread : undefined, entry)],
+  );
+  return Entry.parse(rows[0]);
+}
+
+/** Who can view an entry, and whether an answer goes out or is held for a human. */
+function decide(writer: Someone, log: Entry[], entry: NewEntry): { view: Match[]; gate?: { passed: boolean; why?: string } } {
+  if (writer.actor.type === "reporter") return { view: everyone };
+  const isReporter = (m: Match) => m.type === "reporter";
+  const mayAnswer = writer.shows.some(isReporter);
+  const view = entry.view ?? writer.shows.filter((m) => !isReporter(m));
+  const inside = view.filter((m) => !isReporter(m));
+  if (!covers(writer.shows, inside)) throw new Failure("not_allowed", "You may not show an entry to everyone in its `view`.");
+  if (!view.some(isReporter)) return { view };
+
+  const seen = log.filter(canView(writer.actor));
+  if (!entry.after) throw new Failure("invalid", "An answer to the reporter needs `after`: the id of the last entry you read.");
+  if (!seen.some((e) => e.id === entry.after)) throw new Failure("invalid", "`after` isn't an entry in this thread that you can view.");
+  if (seen.at(-1)?.id !== entry.after) throw new Failure("newer_entry", "Something was added since that entry. Read the thread, then answer.");
+
+  if (mayAnswer && writer.actor.type === "human support") return { view, gate: { passed: true } };
+  // Held for a human, who has to be able to view it.
+  const humans: Match[] = [{ type: "human support" }];
+  return { view: covers(inside, humans) ? inside : [...inside, ...humans], gate: { passed: false, why: mayAnswer ? "nothing checks an agent's answers yet" : "the writer may not answer the reporter" } };
+}
+
+async function staffed(sql: Query): Promise<{ agents: boolean; humans: boolean }> {
+  const types = z.array(z.object({ type: z.string() })).parse(await sql.query("SELECT DISTINCT type FROM ask_us.callers")).map((row) => row.type);
+  return { agents: types.includes("agent support"), humans: types.includes("human support") };
+}

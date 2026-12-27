@@ -14,7 +14,16 @@ needed.
 
 ```text
 src/actor.ts          who someone is, and the matchers behind view, next and shows
-test/                 one test file for each file in src/
+src/entry.ts          an entry: what may be sent, what is kept, and what each reader is sent back
+src/next.ts           who is expected after an entry
+src/store.ts          threads and their logs: starting, adding, reading, listing, deleting
+src/callers.ts        the app and support: their keys and passwords, and whose a request's are
+src/http.ts           the API: a Request in, a Response out
+src/server.ts         that API on a port
+src/cli.ts, add.ts    the ask-us command
+src/migrate.ts        brings the tables up to date, from the SQL files in src/migrations/
+src/sql.ts            the few things ask-us needs of a database
+test/                 the tests, and PGlite behind the same interface as Postgres
 docs/design.md        how it works: the model, the API, storage
 docs/adr/             decisions, and why
 todo/                 one file for each work item
@@ -22,9 +31,23 @@ skills/ask-us-tdd     how to test here
 scripts/*.mts         copied from aljorhythm/devtools' shared/ as they are: never edit the copies
 ```
 
+## Trying it
+
+`ask-us-dev` runs ask-us on localhost:3000 on a Postgres in memory, with an app, an agent and a human added, and prints a
+`curl` for each. On a database of your own:
+
+```bash
+export DATABASE_URL=postgres://localhost/ask_us
+node src/cli.ts add app                                      # prints its key, once
+node src/cli.ts add human sam --shows support,reporter       # asks for a password
+node src/cli.ts start
+```
+
 ## Testing
 
-- `ask-us-check` runs lint, the typecheck and the tests. CI runs the same.
+- `ask-us-check` runs lint, the typecheck and the tests. CI runs the same, on a real Postgres.
+- **The tests run on PGlite,** Postgres in memory, so there is nothing to start. PGlite has one connection, so what happens
+  between two is tested only on a real one: set `TEST_DATABASE_URL` to a server the tests may make databases on.
 - `ask-us-watch` runs the tests again on every save.
 - Which test to write, and how: the [ask-us-tdd](skills/ask-us-tdd/SKILL.md) skill.
 
