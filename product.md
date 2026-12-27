@@ -75,13 +75,14 @@ flowchart LR
 | Knows | What the person was trying to do, and the app's docs | What was said, who said it, the product and its code |
 | Can | Send what they said, add to it, read replies | Read everything, look into it, sort it, draft, and reply if allowed to |
 | Can't | See notes, drafts or anyone else's | Change what the person said, or anything already in the log |
-| Needs a yes for | Anything it sends | A reply, when it may only draft |
+| Needs a yes for | Anything it sends | An agent's reply, when the gate holds it for a person |
 
 A page or a button in the app can do what the person's agent does, for someone without one.
 
 **Support is a role, not a kind of worker.** An app can have one agent, one person, or several of each on the same
 feedback. Each is known by name, and is allowed to reply or only to draft. An agent starts by only drafting, and the
-app's owner can let it reply when they trust it to.
+app's owner can let it reply when they trust it to. Even then, every reply it writes is checked first, automatically, and
+a risky one is held for a person.
 
 ## What it's like
 
@@ -207,7 +208,6 @@ Later, not now:
   an agent of their own.
 - A "tell us" box in the app, for someone with no agent.
 - Telling support that something is waiting. At first they look, or an agent runs on a schedule.
-- Letting an agent reply on its own to some kinds and not others. At first it's all or none.
 
 ## Not this
 
