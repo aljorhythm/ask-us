@@ -1,9 +1,10 @@
 import { z } from "zod";
-import { Matcher, NewEntry, Ref, StoredActor } from "./entry.ts";
+import { Matcher, NewEntry, Ref, ReportersEntry, StoredActor } from "./entry.ts";
 import { statuses } from "./failure.ts";
 import { Filter } from "./filter.ts";
 
-const Expected = z.array(Matcher).describe("Who is expected to write next. Empty: nobody. A reporter is told only whether it's them.");
+const Expected = z.array(Matcher).describe("Who is expected to write next. Empty: nobody. Not sent to a reporter.");
+const News = z.boolean().optional().describe("For a reporter only: whether there is an answer they haven't written back to.");
 
 const EntryOut = z.strictObject({
   id: z.uuid(),
@@ -17,8 +18,8 @@ const EntryOut = z.strictObject({
   gate: z.strictObject({ passed: z.boolean(), why: z.string().optional() }).optional().describe("On an answer from support to the reporter. Not passed: it's held, only support can view it, and `why` says why. Not sent to a reporter."),
   release: z.uuid().optional().describe("The held entry this one let the reporter view. Not sent to a reporter, who gets the released entry in its place."),
 });
-const Whole = z.strictObject({ id: z.uuid(), reporter: StoredActor.strict(), expectedActors: Expected, log: z.array(EntryOut).describe("Every entry the caller may view, in order.") });
-const Listed = z.strictObject({ id: z.uuid(), reporter: StoredActor.strict(), expectedActors: Expected, first: EntryOut, last: EntryOut });
+const Whole = z.strictObject({ id: z.uuid(), reporter: StoredActor.strict(), expectedActors: Expected.optional(), news: News, log: z.array(EntryOut).describe("Every entry the caller may view, in order.") });
+const Listed = z.strictObject({ id: z.uuid(), reporter: StoredActor.strict(), expectedActors: Expected.optional(), news: News, first: EntryOut, last: EntryOut });
 
 export const ThreadOut = z.strictObject({ thread: Whole });
 export const ThreadsOut = z.strictObject({ threads: z.array(Listed) });
@@ -59,7 +60,6 @@ const refusals = (...codes: (keyof typeof statuses)[]) => {
   return Object.fromEntries([...byStatus].map(([status, same]) => [status, { description: same.join(" or "), content: named("Error") }]));
 };
 const thread = { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } };
-const body = { required: true, content: named("NewEntry") };
 const forReporter = [{ app: [], reporter: [] }];
 const forAll = [...forReporter, { key: [] }, { password: [] }];
 
@@ -69,6 +69,7 @@ export const description = {
   info: { title: "ask-us", version: "0", description: about, license: { name: "MIT", identifier: "MIT" } },
   servers: [{ url: "/" }],
   paths: {
+    "/": { get: { operationId: "guide", summary: "How support uses it, in short, as text", security: [], responses: { 200: { description: "The guide." } } } },
     "/threads": {
       get: {
         operationId: "listThreads",
@@ -77,7 +78,7 @@ export const description = {
         parameters: Object.entries(json(Filter, "input").properties ?? {}).map(([name, schema]) => ({ name, in: "query", required: false, schema })),
         responses: { 200: ok("The threads.", "Threads"), ...refusals("invalid", "unknown_caller") },
       },
-      post: { operationId: "startThread", summary: "Start a thread, as a reporter", security: forReporter, requestBody: body, responses: { 201: ok("The thread.", "Thread"), ...refusals("invalid", "unknown_caller", "not_allowed", "id_reused", "too_long") } },
+      post: { operationId: "startThread", summary: "Start a thread, as a reporter", security: forReporter, requestBody: { required: true, content: named("ReportersEntry") }, responses: { 201: ok("The thread.", "Thread"), ...refusals("invalid", "unknown_caller", "not_allowed", "id_reused", "too_long") } },
     },
     "/threads/{id}": { get: { operationId: "readThread", summary: "Read a thread, with every entry the caller can view", security: forAll, parameters: [thread], responses: { 200: ok("The thread.", "Thread"), ...refusals("invalid", "unknown_caller", "not_found") } } },
     "/threads/{id}/log": {
@@ -86,7 +87,7 @@ export const description = {
         summary: "Add an entry: say more, answer, write to support, release a held answer, or say nobody is expected",
         security: forAll,
         parameters: [thread],
-        requestBody: body,
+        requestBody: { required: true, description: "A reporter sends a ReportersEntry, and support a NewEntry.", content: { "application/json": { schema: { anyOf: [{ $ref: "#/components/schemas/NewEntry" }, { $ref: "#/components/schemas/ReportersEntry" }] } } } },
         responses: { 201: ok("The entry as it was kept. A held answer is kept too: read `gate`.", "Kept"), ...refusals("invalid", "unknown_caller", "not_allowed", "not_found", "newer_entry", "id_reused", "too_long") },
       },
     },
@@ -101,6 +102,6 @@ export const description = {
       key: { type: "http", scheme: "bearer", description: "An agent on support." },
       password: { type: "http", scheme: "basic", description: "A human on support." },
     },
-    schemas: { NewEntry: json(NewEntry, "input"), Thread: json(ThreadOut), Threads: json(ThreadsOut), Kept: json(KeptOut), Error: json(ErrorOut) },
+    schemas: { NewEntry: json(NewEntry, "input"), ReportersEntry: json(ReportersEntry, "input"), Thread: json(ThreadOut), Threads: json(ThreadsOut), Kept: json(KeptOut), Error: json(ErrorOut) },
   },
 };

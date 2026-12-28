@@ -1,10 +1,11 @@
 import { z } from "zod";
-import { readBody } from "./body.ts";
+import { readBody, tooLarge } from "./body.ts";
 import { authorise, type Caller } from "./callers.ts";
 import type { Check } from "./check.ts";
 import { parseEntry } from "./entry.ts";
 import { Failure } from "./failure.ts";
 import { parseFilter } from "./filter.ts";
+import { supportGuide } from "./guide.ts";
 import { description } from "./openapi.ts";
 import type { Sql } from "./sql.ts";
 import { addEntry, forget, listThreads, readThread, startThread, type Someone } from "./store.ts";
@@ -37,6 +38,7 @@ async function route(sql: Sql, request: Request, { check }: Options): Promise<Re
     return answer(200, { ok: true });
   }
 
+  if (at === "GET /") return supportGuide();
   if (at === "GET /openapi.json") return answer(200, description);
 
   const caller = await authorise(sql, request.headers.get("authorization"));
@@ -44,17 +46,18 @@ async function route(sql: Sql, request: Request, { check }: Options): Promise<Re
   const someone = identity(caller, request.headers.get("ask-us-reporter"));
 
   if (at === "GET /threads") return answer(200, { threads: await listThreads(sql, someone.actor, parseFilter(url.searchParams)) });
-  if (at === "POST /threads") return answer(201, { thread: await startThread(sql, onlyReporter(someone), parseEntry(await json(request))) });
+  if (at === "POST /threads") return answer(201, { thread: await startThread(sql, onlyReporter(someone), parseEntry(await json(request), someone.actor)) });
   if (at === "DELETE /reporter") {
     await forget(sql, onlyReporter(someone).actor);
     return new Response(null, { status: 204 });
   }
   const [, id = "", log] = /^\/threads\/([^/]+)(\/log)?$/.exec(url.pathname) ?? [];
-  if (z.uuid().safeParse(id).success) {
-    if (request.method === "GET" && !log) return answer(200, { thread: await readThread(sql, someone.actor, id) });
-    if (request.method === "POST" && log) return answer(201, { entry: await addEntry(sql, someone, id, parseEntry(await json(request)), check) });
+  if ((request.method === "GET" && id && !log) || (request.method === "POST" && log)) {
+    if (!z.uuid().safeParse(id).success) throw new Failure("not_found", "There is no such thread.");
+    if (!log) return answer(200, { thread: await readThread(sql, someone.actor, id) });
+    return answer(201, { entry: await addEntry(sql, someone, id, parseEntry(await json(request), someone.actor), check) });
   }
-  throw new Failure("not_found", "There is nothing here.");
+  throw new Failure("not_found", "There is no such call. GET / says which there are.");
 }
 
 /** Who is reading or writing: the actor an entry captures. The app only ever speaks for one reporter. */
@@ -77,7 +80,7 @@ function onlyReporter(someone: Someone): Someone {
 
 async function json(request: Request): Promise<unknown> {
   const body = await readBody(request);
-  if (body === undefined) throw new Failure("too_long", "The request is over 64 KB.");
+  if (body === undefined) throw new Failure("too_long", tooLarge);
   try {
     return JSON.parse(body);
   } catch {

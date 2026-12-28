@@ -9,9 +9,9 @@ import type { Sql } from "../src/sql.ts";
 
 const Who = z.object({ type: z.string() });
 const EntryOut = z.object({ id: z.string(), at: z.iso.datetime(), actor: z.looseObject({ type: z.string(), name: z.string().optional() }), text: z.string().optional() }).loose();
-const ThreadOut = z.object({ id: z.string(), expectedActors: z.array(Who), log: z.array(EntryOut) });
+const ThreadOut = z.object({ id: z.string(), expectedActors: z.array(Who).optional(), log: z.array(EntryOut) });
 const OneThread = z.object({ thread: ThreadOut });
-const Threads = z.object({ threads: z.array(z.object({ id: z.string(), expectedActors: z.array(Who), first: EntryOut, last: EntryOut })) });
+const Threads = z.object({ threads: z.array(z.object({ id: z.string(), expectedActors: z.array(Who).optional(), first: EntryOut, last: EntryOut })) });
 const OneEntry = z.object({ entry: EntryOut });
 const Failure = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
@@ -106,10 +106,12 @@ describe("what a reporter can reach", () => {
     }
   });
 
-  test("a view they send is ignored: support always sees what they said", async () => {
+  test("they can't hide what they said from support", async () => {
     const { reporter, thread } = await started();
     const id = randomUUID();
-    await call(as(reporter), "POST", `/threads/${thread}/log`, { id, text: "Only me?", view: [{ type: "reporter" }] });
+    const only = await call(as(reporter), "POST", `/threads/${thread}/log`, { id, text: "Only me?", view: [{ type: "reporter" }] });
+    expect([only.status, code(only)]).toEqual([400, "invalid"]);
+    await call(as(reporter), "POST", `/threads/${thread}/log`, { id, text: "Only me?" });
     expect((await read({ authorization: helper }, thread)).log.map((e) => e.id)).toContain(id);
   });
 

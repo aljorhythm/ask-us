@@ -96,7 +96,8 @@ The types the API speaks:
       | { ok: true;  value: T }
       | { ok: false; code: string; message: string; retryAt?: Date };      // the API's codes, or "unreachable"
 
-- **It gives back what a reporter is sent,** which is less than these types: no `view`, `gate`, `release` or who is expected.
+- **It gives back what a reporter is sent,** which is less than these types: no `view`, `gate`, `release` or who is expected, and
+  `news` on each thread.
 - **The app can't make a call without saying who it's for,** so it's harder to mix two people up.
 - **Every call of the client answers with a `Result`,** and never throws.
 
@@ -174,6 +175,8 @@ sequenceDiagram
 
 - **It adds two things, the app's key and the reporter,** and takes out the person's sign-in and anything the request
   claims about who it is. ask-us never sees the app's cookies or tokens.
+- **Its own address says how to use it,** to whoever asks: `GET /ask-us` answers with the four calls and an example of each, as
+  text. So an agent needs only the address and the person's sign-in.
 - **It passes on four calls:** start a thread, add to one, list their own, and read one. Deleting a reporter isn't one of them:
   the app does that itself. Anything else is a 404.
 - **It is for reporters.** How support reaches ask-us is up to whoever runs it, and ask-us has no opinion on it: support
@@ -360,9 +363,9 @@ Each entry says who can view it. The server enforces it, and no caller is truste
 - **Private unless said otherwise.** Forgetting to say can't show the reporter anything.
 - **Captured, and never changed.** To show someone what they couldn't view, someone writes a new entry, and the log says who.
   A [release](#releasing) is one.
-- **The writer can always view their own.** A reporter's entries are for all of support, and a list they send is ignored.
+- **The writer can always view their own.** A reporter's entries are for all of support, and sending a list is refused.
 - **What's withheld isn't hinted at.** An entry someone can't view is left out of what they're sent, with no gap to see. The
-  reporter learns one thing about who is next: whether it's them.
+  reporter learns one thing about who is next: whether there is `news`, an answer they haven't written back to.
 
 ### Who may write what
 
@@ -778,6 +781,7 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
     GET    /threads           theirs                          all          200 { threads: Listed[] }
     GET    /threads/:id       one of theirs                   any          200 { thread: Thread }
     DELETE /reporter          the app's own code only         -            204, and nothing in it
+    GET    /                  anyone, with no credentials                  200, how support uses it, in short, as text
     GET    /health            anyone, with no credentials                  200 { ok: true }
     GET    /openapi.json      anyone, with no credentials                  200, the description
 
@@ -814,7 +818,9 @@ The body of both POST calls. A field that isn't listed is refused, so a misspelt
     expectedActors   []          support that may answer     only ever empty, for nobody; with after
 
 - **At least one of** `text`, `refs`, `data`, `release` or an empty `expectedActors`.
-- **A reporter's `view` and `after` do nothing.** Their entries are always for them and all of support.
+- **A reporter sends `id`, `text`, `refs` and `data`, and anything else is refused.** Their entries are always for them and all of
+  support, and whose turn it is isn't theirs to say.
+- **A blank `text` is refused.**
 - **The caller makes the `id`,** a UUID, so a clash says nothing about an entry they can't view. Sending the same one again
   with the same content gives the first answer again, so a retry is safe.
 - **`after` is checked and not kept.** It's the last entry the writer read.
@@ -827,7 +833,8 @@ The entry as it was kept, with what ask-us worked out:
     id, at, actor, text, refs, data      yes                    yes
     view, gate, release                  yes                    never
     expectedActors, on an entry          yes                    never
-    expectedActors, on a thread          yes                    only whether it's them: reporter, or an empty list
+    expectedActors, on a thread          yes                    never
+    news, on a thread                    never                  yes: whether there is an answer they haven't written back to
 
 - **A field with nothing in it is left out.**
 - **A released entry comes to the reporter as itself,** with its writer, and the time and place of its release.

@@ -18,8 +18,8 @@ const Entry = z.object({
   refs: z.array(z.object({ kind: z.string(), ref: z.string() })).optional(),
   data: z.record(z.string(), z.unknown()).optional(),
 });
-const Listed = z.object({ id: z.string(), first: Entry, last: Entry });
-const Thread = z.object({ id: z.string(), log: z.array(Entry) });
+const Listed = z.object({ id: z.string(), news: z.boolean(), first: Entry, last: Entry });
+const Thread = z.object({ id: z.string(), news: z.boolean(), log: z.array(Entry) });
 
 /** An entry, as the reporter is sent it. */
 export type Entry = z.infer<typeof Entry>;

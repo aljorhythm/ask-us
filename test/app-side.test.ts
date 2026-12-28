@@ -150,7 +150,8 @@ describe("the proxy", () => {
 
   test("nothing else gets through, deleting included", async () => {
     const quiet = await standIn((_, response) => { response.end("{}"); });
-    for (const [method, path] of [["DELETE", "/reporter"], ["GET", "/health"], ["DELETE", "/threads"], ["GET", "/threads/../reporter"], ["POST", "/threads/x%2F..%2Freporter/log"], ["GET", "/threads/abc"]] as const) expect((await proxy({ url: quiet.url })(from(method, path))).status).toBe(404);
+    for (const [method, path] of [["DELETE", "/reporter"], ["DELETE", "/threads"], ["PUT", "/threads"], ["POST", "/health"], ["POST", "/threads/x%2F..%2Freporter/log"], ["GET", "/threads/abc"]] as const) expect((await proxy({ url: quiet.url })(from(method, path))).status).toBe(404);
+    for (const path of ["/health", "/openapi.json", "/threads/../reporter"]) expect(await (await proxy({ url: quiet.url })(from("GET", path))).text()).toContain("Tell the makers");
     expect(quiet.times()).toBe(0);
     quiet.close();
   });

@@ -20,6 +20,7 @@ src/check.ts          asks the app's check about an agent's answer, and holds wh
 src/store.ts          threads and their logs: starting, adding, reading, listing, deleting
 src/callers.ts        the app and support: their keys and passwords, and whose a request's are
 src/http.ts           the API: a Request in, a Response out
+src/guide.ts          what each side is told at its address, in short
 src/filter.ts         which threads to list
 src/openapi.ts        the API described, for whoever has only that
 src/server.ts         that API on a port
