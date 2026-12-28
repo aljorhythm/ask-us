@@ -21,7 +21,7 @@ CREATE TABLE ask_us.entries (
   at timestamptz NOT NULL DEFAULT clock_timestamp(),
   actor jsonb NOT NULL,
   view jsonb NOT NULL,
-  next jsonb NOT NULL,
+  expected_actors jsonb NOT NULL, -- matchers: whose turn it is after this, and nobody's if empty
   gate jsonb,
   text text,
   refs jsonb,

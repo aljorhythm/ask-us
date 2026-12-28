@@ -3,8 +3,7 @@
 The technical design behind [product.md](../product.md), which says what it's for and comes first where the two differ.
 
 **Status:** the first loop is built: start a thread, find it, answer it and read the answer, over HTTP. What isn't yet is in
-[todo/](../todo/README.md), and until then its names here are a sketch. `expectedActors` is one: the code
-still says `next` on an entry and `expectedNextActors` on a thread.
+[todo/](../todo/README.md), and until then its names here are a sketch.
 
 ## The model
 
@@ -532,12 +531,15 @@ the entry that caused it.
 What's worked out is wrong in one place. The reporter says "thanks", and support is expected, with nothing left to do. So
 support can say that nobody is, with something to say or without:
 
-    { "id": "...", "expectedActors": [] }
+    { "id": "...", "after": "...", "expectedActors": [] }
 
 - **An empty list is the only one that can be sent,** and otherwise it's worked out as above. An entry for the reporter to
   view, or a release, can't carry one.
 - **Only support that may answer can send it.** An agent that is wrong, or tricked by what it read, can't make a thread go
   quiet without someone seeing it. One that isn't trusted to answer writes to support instead, and a human decides.
+- **It needs `after`,** as an answer does. If the reporter wrote something meanwhile, it's refused, so what nobody has read
+  is never let go of.
+- **An agent can't say it while an answer is held** and waiting for a human, who is still expected.
 - **It means nothing is owed, not that it's settled.** The reporter can write again, and support is expected again.
 - **Anyone who wants a human says so in words.** The agent that reads it writes to support, and a human is expected.
 
@@ -757,7 +759,7 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
     answer the reporter                    POST /threads/:id/log, with view        entries.view, gate; callers.shows  yes
     hold a risky answer, saying why        the same call: ask-us decides           entries.gate                       every agent's
     let a held one through                 POST /threads/:id/log, with release     entries.release                    no
-    say that nothing is owed               POST /threads/:id/log, expectedActors   entries.expected_actors            no
+    say that nothing is owed               POST /threads/:id/log, expectedActors   entries.expected_actors            yes
     never keep the same thing twice        any POST, with the same id              entries.id, sent                   yes
     limit how much is sent in a day        any POST by a reporter                  entries.at, by reporter            no
     delete someone's threads               DELETE /reporter                        threads, and their entries         yes
@@ -802,10 +804,10 @@ The body of both POST calls. A field that isn't listed is refused, so a misspelt
     text             string      everyone                    up to 4,000 characters
     refs             Ref[]       everyone                    up to 4 KB, together with data
     data             object      everyone
-    after            UUID        support                     needed to answer the reporter, or to release
+    after            UUID        support                     needed to answer the reporter, release or say nobody
     view             Match[]     support                     left out: support only
     release          UUID        a human who may answer      with id and after, and nothing else (not built)
-    expectedActors   []          support that may answer     only ever empty (not built)
+    expectedActors   []          support that may answer     only ever empty, for nobody; with after
 
 - **At least one of** `text`, `refs`, `data`, `release` or an empty `expectedActors`.
 - **A reporter's `view` and `after` do nothing.** Their entries are always for them and all of support.
@@ -857,7 +859,7 @@ IDs are shortened, and `support` stands for its two matchers.
       kept                   view: [support]             expectedActors: [agent support]
 
     Mina said thanks, and Sam sees nothing is owed
-      POST /threads/t1/log   { id: "e6", expectedActors: [] }
+      POST /threads/t1/log   { id: "e6", after: "e5", expectedActors: [] }
       kept                   view: [support]             expectedActors: []
 
 **A held answer is a success,** a 201: it was kept, and `gate` says why it was held.
@@ -870,7 +872,7 @@ One shape, with a message that says what to do next, since it's often an agent t
     { "error": { "code": "newer_entry", "message": "Something was added since that entry. Read the thread, then answer." } }
 
     status   code              when
-    400      invalid           a field is missing, wrong or not known; an answer without after; releasing what isn't held,
+    400      invalid           a field is missing, wrong or not known; after left out where it's needed; releasing what isn't held,
                                or is released already
     401      unknown_caller    the credentials aren't known
     403      not_allowed       the actor may not do this: support starting a thread, a view wider than their shows, an agent
@@ -923,7 +925,7 @@ erDiagram
   }
 ```
 
-**Not there yet:** `release`, and `expected_actors` is still named `next`.
+**Not there yet:** `release`.
 
 - **`callers` isn't linked to `entries`.** An entry has its writer as they were, so taking someone away changes no log.
 - **`sent` tells a retry from an id used twice.** It's never sent to anyone.

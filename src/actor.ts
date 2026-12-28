@@ -1,4 +1,4 @@
-// Who someone is, and the matchers that say who may view an entry or is expected next (docs/design.md).
+// Who someone is, and the matchers that say who may view an entry or is expected (docs/design.md).
 
 /** Who vouches for someone, and their id there. */
 export type Identity = { provider: string; id: string };
