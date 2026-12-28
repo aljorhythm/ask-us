@@ -1,21 +1,65 @@
-// ask-us to try things on: Postgres in memory, gone when it stops, with an app, an agent and a human added.
+// ask-us to try, or to have tested from outside: Postgres in memory, gone when it stops, a stand-in app in front of it, and
+// two agents and two humans on support. What it prints is all a tester needs, and says nothing of what's inside.
 import { PGlite } from "@electric-sql/pglite";
 import { add } from "../src/add.ts";
 import { migrate } from "../src/migrate.ts";
-import { serve } from "../src/server.ts";
+import { askUsProxy } from "../src/proxy.ts";
+import { listen, serve } from "../src/server.ts";
 import { pgliteSql } from "../test/pglite.ts";
 
+const password = "only-for-dev";
 const sql = pgliteSql(new PGlite());
 await migrate(sql);
+const more = (...args: string[]) => add(sql, args, () => Promise.resolve(password));
+const key = await more("app");
+const helper = await more("agent", "helper", "--shows", "support,reporter");
+const trainee = await more("agent", "trainee");
+await more("human", "sam", "--shows", "support,reporter");
+await more("human", "kim");
+
 const promise = /\d|\$|(mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|week|month/i;
-const password = () => Promise.resolve("only-for-dev");
-const app = await add(sql, ["app"], password);
-const helper = await add(sql, ["agent", "helper", "--shows", "support,reporter"], password);
-await add(sql, ["human", "sam", "--shows", "support,reporter"], password);
-const { port } = await serve(sql, Number(process.env.PORT ?? 3000), { check: (answer) => Promise.resolve(promise.test(answer.text ?? "") ? { passed: false, why: "names a day, a time or a price" } : { passed: true }) });
+const first = Number(process.env.PORT ?? 3000);
+const ask = await serve(sql, first, {
+  check: (answer) => Promise.resolve(promise.test(answer.text ?? "") ? { passed: false, why: "names a day, a time or a price" } : { passed: true }),
+});
 
-console.log(`ask-us is at http://localhost:${String(port)}, and forgets everything when it stops.
+/** Whoever signs in with a username and the password is that person. */
+const signedIn = (request: Request) => {
+  const [name = "", given] = Buffer.from(request.headers.get("authorization")?.replace(/^Basic /, "") ?? "", "base64").toString("utf8").split(":");
+  return given === password ? { id: name, name } : undefined;
+};
+const app = await listen(askUsProxy({ url: `http://localhost:${String(ask.port)}`, key, reporter: signedIn }), first && first + 1);
 
-  the app, for a reporter   curl -H 'Authorization: Bearer ${app}' -H 'Ask-Us-Reporter: id=u2&name=Mina' localhost:${String(port)}/threads
-  helper, an agent          curl -H 'Authorization: Bearer ${helper}' 'localhost:${String(port)}/threads?expectedActor=me'
-  sam, a human              curl -u sam:only-for-dev 'localhost:${String(port)}/threads?expectedActor=me'`);
+const at = { ask: `http://localhost:${String(ask.port)}`, app: `http://localhost:${String(app.port)}/ask-us` };
+console.log(`# ask-us, to test
+
+People using an app say what is missing or broken. Support, agents and humans, answers. The answer comes back to them.
+Everything here is made up, and gone when it stops. The API describes itself: ${at.ask}/openapi.json
+
+## As someone using the app
+
+The app is at ${at.app}, and passes on GET and POST /threads, GET /threads/{id} and POST /threads/{id}/log.
+Sign in as anyone: a username you make up, and the password ${password}. A new username is a new person.
+
+    curl -u mina:${password} ${at.app}/threads -d '{"id":"'$(uuidgen)'","text":"My chart is empty."}'
+    curl -u mina:${password} '${at.app}/threads?expectedActor=me'
+
+## As support
+
+ask-us is at ${at.ask}.
+
+    helper    an agent, may answer      Authorization: Bearer ${helper}
+    trainee   an agent, may not         Authorization: Bearer ${trainee}
+    sam       a human, may answer       curl -u sam:${password}
+    kim       a human, may not          curl -u kim:${password}
+
+    curl -u sam:${password} '${at.ask}/threads?expectedActor=me'
+
+An answer from helper is held if it names a day, a time or a price, and goes out otherwise.
+
+## As the app itself
+
+For what its own code does, such as deleting someone who has left:
+
+    curl -X DELETE -H 'Authorization: Bearer ${key}' -H 'Ask-Us-Reporter: id=mina' ${at.ask}/reporter
+`);

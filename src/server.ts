@@ -11,10 +11,17 @@ export function createAskUs({ database, ...options }: { database: string } & Opt
   return { listen: (port: number) => serve(sql, port, options) };
 }
 
+type Running = { port: number; close: () => Promise<void> };
+
 /** Brings the tables up to date, then answers. Resolves once it's listening. */
-export async function serve(sql: Sql, port: number, options: Options = {}): Promise<{ port: number; close: () => Promise<void> }> {
+export async function serve(sql: Sql, port: number, options: Options = {}): Promise<Running> {
   await migrate(sql);
-  const handle = handler(sql, options);
+  const running = await listen(handler(sql, options), port);
+  return { ...running, close: async () => { await running.close(); await sql.close(); } };
+}
+
+/** Puts a web-standard handler on a port. */
+export async function listen(handle: (request: Request) => Promise<Response>, port: number): Promise<Running> {
   const server = createServer((incoming, outgoing) => {
     const request = toRequest(incoming);
     if (!request) {
@@ -32,10 +39,7 @@ export async function serve(sql: Sql, port: number, options: Options = {}): Prom
   const address = server.address();
   return {
     port: typeof address === "object" && address ? address.port : port,
-    close: async () => {
-      await new Promise((resolve) => server.close(resolve));
-      await sql.close();
-    },
+    close: async () => { await new Promise((resolve) => server.close(resolve)); },
   };
 }
 

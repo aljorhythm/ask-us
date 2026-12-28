@@ -1,4 +1,4 @@
-const statuses = {
+export const statuses = {
   invalid: 400,
   unknown_caller: 401,
   not_allowed: 403,

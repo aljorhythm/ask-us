@@ -5,6 +5,7 @@ import { support } from "./callers.ts";
 import { verdict, type Check, type Verdict } from "./check.ts";
 import { Entry, expected, Matcher, sent, shown, Thread, type NewEntry } from "./entry.ts";
 import { Failure } from "./failure.ts";
+import type { Filter } from "./filter.ts";
 import { expectedAfter } from "./expected.ts";
 import type { Query, Sql } from "./sql.ts";
 
@@ -53,8 +54,6 @@ export async function readThread(sql: Query, reader: Actor, id: string) {
   await reach(sql, reader, id);
   return whole(sql, reader, id);
 }
-
-export type Filter = { expectedActor?: "me" | undefined; reporter?: string | undefined; limit: number; sortBy: "earliestLastLog" | "latestLastLog" };
 
 /** Threads with the first and last entry their reader can view, by the time of that last one. */
 export async function listThreads(sql: Query, reader: Actor, filter: Filter) {

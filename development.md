@@ -20,6 +20,8 @@ src/check.ts          asks the app's check about an agent's answer, and holds wh
 src/store.ts          threads and their logs: starting, adding, reading, listing, deleting
 src/callers.ts        the app and support: their keys and passwords, and whose a request's are
 src/http.ts           the API: a Request in, a Response out
+src/filter.ts         which threads to list
+src/openapi.ts        the API described, for whoever has only that
 src/server.ts         that API on a port
 src/client.ts         the app's side, for its own code
 src/proxy.ts          the app's side, on a path of its own
@@ -37,8 +39,18 @@ scripts/*.mts         copied from aljorhythm/devtools' shared/ as they are: neve
 
 ## Trying it
 
-`ask-us-dev` runs ask-us on localhost:3000 on a Postgres in memory, with an app, an agent and a human added, and prints a
-`curl` for each. Its check holds an answer that names a day, a time or a price. On a database of your own:
+`ask-us-dev` runs ask-us on localhost:3000 on a Postgres in memory, and a stand-in app in front of it on 3001, with two agents
+and two humans on support. Its check holds an answer that names a day, a time or a price. Everything goes when it stops.
+
+**To have it tested from outside,** give the tester what it prints and nothing else: the addresses, a way in as anyone using
+the app, support's credentials, and `/openapi.json`, which describes the API and how it behaves. They need nothing from this
+repository, so have them work in an empty folder:
+
+```bash
+ask-us-dev | tee /tmp/ask-us-to-test.md
+```
+
+On a database of your own:
 
 ```bash
 export DATABASE_URL=postgres://localhost/ask_us
