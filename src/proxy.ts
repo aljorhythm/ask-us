@@ -1,4 +1,5 @@
-import { readBody } from "./body.ts";
+import { readBody, tooLarge } from "./body.ts";
+import { reporterGuide } from "./guide.ts";
 import { reach, type Copy, type Reporter } from "./reach.ts";
 
 export type ProxyOptions = Copy & {
@@ -6,11 +7,7 @@ export type ProxyOptions = Copy & {
   reporter: (request: Request) => Reporter | undefined | Promise<Reporter | undefined>;
 };
 
-const uuid = "[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}";
-const calls = [
-  { method: "GET", path: new RegExp(`/threads(?:/${uuid})?$`) },
-  { method: "POST", path: new RegExp(`/threads(?:/${uuid}/log)?$`) },
-];
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 const refuse = (status: number, code: string, message: string) => Response.json({ error: { code, message } }, { status });
 
@@ -18,12 +15,16 @@ const refuse = (status: number, code: string, message: string) => Response.json(
 export function askUsProxy({ url, key, reporter }: ProxyOptions): (request: Request) => Promise<Response> {
   return async (request) => {
     const at = new URL(request.url);
-    const path = calls.find((call) => call.method === request.method)?.path.exec(at.pathname)?.[0];
-    if (!path) return refuse(404, "not_found", "There is nothing here.");
+    const [path, id, log] = /\/threads(?:\/([^/]+)(\/log)?)?$/.exec(at.pathname) ?? [];
+    const base = at.pathname.replace(/\/threads(\/.*)?$|\/$/, "");
+    if (!path && request.method === "GET") return reporterGuide(base);
+    const passedOn = path && (request.method === "GET" ? !log : request.method === "POST" && (!id || log));
+    if (!passedOn) return refuse(404, "not_found", `There is no such call. GET ${base || "/"} says which there are.`);
+    if (id && !uuid.test(id)) return refuse(404, "not_found", "There is no such thread.");
     const who = await reporter(request);
-    if (!who?.id) return refuse(401, "unknown_caller", "Sign in first.");
+    if (!who?.id) return refuse(401, "unknown_caller", "Sign in to the app, or check the sign-in you sent.");
     const body = request.method === "POST" ? await readBody(request) : "";
-    if (body === undefined) return refuse(413, "too_long", "The request is over 64 KB.");
+    if (body === undefined) return refuse(413, "too_long", tooLarge);
     try {
       const response = await reach({ url, key }, who, request.method, path + at.search, request.method === "POST" ? body : undefined);
       return new Response(await response.text(), { status: response.status, headers: { "content-type": "application/json", "cache-control": "private, no-store" } });

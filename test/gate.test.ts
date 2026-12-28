@@ -187,7 +187,8 @@ describe("releasing", () => {
 
   test("only a human who may answer can", async () => {
     const { thread, held } = await heldThread();
-    for (const who of [helper, untrusted, kim, mina]) expect(refused(await write(who, thread, { after: held.id, release: held.id }))).toEqual([403, "not_allowed"]);
+    for (const who of [helper, untrusted, kim]) expect(refused(await write(who, thread, { after: held.id, release: held.id }))).toEqual([403, "not_allowed"]);
+    expect(refused(await write(mina, thread, { after: held.id, release: held.id }))).toEqual([400, "invalid"]);
     expect(await news(mina)).toEqual([]);
   });
 

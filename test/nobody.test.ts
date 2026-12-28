@@ -55,7 +55,7 @@ test("the reporter writes again, and support is expected again", async () => {
 test("neither support that may not answer nor the reporter can say it", async () => {
   const { first, thread } = await started();
   expect(refused(await write(helper, thread, { after: first, expectedActors: [] }))).toEqual([403, "not_allowed"]);
-  expect(refused(await write(mina, thread, { expectedActors: [] }))).toEqual([403, "not_allowed"]);
+  expect(refused(await write(mina, thread, { expectedActors: [] }))).toEqual([400, "invalid"]);
   expect(await waits(helper, thread)).toBe(true);
 });
 
