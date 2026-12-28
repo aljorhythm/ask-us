@@ -1,0 +1,96 @@
+import { randomUUID } from "node:crypto";
+import { setTimeout as wait } from "node:timers/promises";
+import { z } from "zod";
+import { reach, type Copy, type Reporter } from "./reach.ts";
+
+const Actor = z.object({
+  identity: z.object({ provider: z.string(), id: z.string() }),
+  type: z.enum(["reporter", "agent support", "human support"]),
+  name: z.string().optional(),
+  role: z.string().optional(),
+  ref: z.string().optional(),
+});
+const Entry = z.object({
+  id: z.string(),
+  at: z.coerce.date(),
+  actor: Actor,
+  text: z.string().optional(),
+  refs: z.array(z.object({ kind: z.string(), ref: z.string() })).optional(),
+  data: z.record(z.string(), z.unknown()).optional(),
+});
+const Listed = z.object({ id: z.string(), first: Entry, last: Entry });
+const Thread = z.object({ id: z.string(), log: z.array(Entry) });
+
+/** An entry, as the reporter is sent it. */
+export type Entry = z.infer<typeof Entry>;
+/** A thread in a list: its first and last entry. */
+export type Listed = z.infer<typeof Listed>;
+export type Thread = z.infer<typeof Thread>;
+
+export type Message = {
+  /** Made up once for this message. Give your own to send it again later and have it kept once. */
+  id?: string;
+  /** The thread to add to. Left out, it starts one. */
+  thread?: string;
+  text?: string;
+  refs?: { kind: string; ref: string }[];
+  data?: Record<string, unknown>;
+};
+
+export type Failed = { ok: false; code: string; message: string; retryAt?: Date };
+export type Result<T> = { ok: true; value: T } | Failed;
+
+const Refusal = z.object({ error: z.object({ code: z.string(), message: z.string(), retryAt: z.coerce.date().optional() }) });
+const unreachable: Failed = { ok: false, code: "unreachable", message: "ask-us can't be reached. Try again in a while." };
+
+/** The app's side of ask-us, always for one reporter. Runs on the app's server, since it holds the key. Never throws. */
+export function askUs(copy: Copy) {
+  return {
+    for(reporter: Reporter) {
+      const call = <T>(method: string, path: string, answer: (body: unknown) => T, body?: object) => twice(() => once(copy, reporter, method, path, answer, body));
+      return {
+        /** Starts a thread, or adds to one. */
+        send({ id = randomUUID(), thread, ...said }: Message): Promise<Result<{ thread: string; entry: Entry }>> {
+          const body = { id, ...said };
+          if (thread !== undefined) return call("POST", `/threads/${encodeURIComponent(thread)}/log`, (kept) => ({ thread, entry: z.object({ entry: Entry }).parse(kept).entry }), body);
+          return call("POST", "/threads", (kept) => {
+            const started = z.object({ thread: Thread }).parse(kept).thread;
+            return { thread: started.id, entry: Entry.parse(started.log.find((e) => e.id === id)) };
+          }, body);
+        },
+        /** Theirs, the latest first. With `news`, only those with an answer they haven't written back to. */
+        threads({ news = false }: { news?: boolean } = {}): Promise<Result<Listed[]>> {
+          return call("GET", `/threads?sortBy=latestLastLog${news ? "&expectedActor=me" : ""}`, (body) => z.object({ threads: z.array(Listed) }).parse(body).threads);
+        },
+        /** One of theirs, with its whole log. */
+        thread(id: string): Promise<Result<Thread>> {
+          return call("GET", `/threads/${encodeURIComponent(id)}`, (body) => z.object({ thread: Thread }).parse(body).thread);
+        },
+        /** Deletes everything of theirs. */
+        forget(): Promise<Result<undefined>> {
+          return call("DELETE", "/reporter", () => undefined);
+        },
+      };
+    },
+  };
+}
+
+/** Tries a failure once more. It's safe: the id is the same, so what was kept the first time isn't kept again. */
+async function twice<T>(attempt: () => Promise<Result<T>>): Promise<Result<T>> {
+  const first = await attempt();
+  if (first.ok || (first.code !== "unreachable" && first.code !== "broken")) return first;
+  await wait(200);
+  return attempt();
+}
+
+async function once<T>(copy: Copy, reporter: Reporter, method: string, path: string, answer: (body: unknown) => T, body?: object): Promise<Result<T>> {
+  try {
+    const response = await reach(copy, reporter, method, path, body && JSON.stringify(body));
+    const text = await response.text();
+    if (response.ok) return { ok: true, value: answer(response.status === 204 ? undefined : JSON.parse(text)) };
+    const { code, message, retryAt } = Refusal.parse(JSON.parse(text)).error;
+    return { ok: false, code, message, ...(retryAt && { retryAt }) };
+  } catch {
+    return unreachable;
+  }
+}

@@ -5,8 +5,8 @@ export type Identity = { provider: string; id: string };
 
 export type ActorType = "reporter" | "agent support" | "human support";
 
-/** Someone as they were when they wrote an entry. */
-export type Actor = { identity: Identity; type: ActorType; name?: string; role?: string };
+/** Someone as they were when they wrote an entry. `ref` is a link to a reporter in the app. */
+export type Actor = { identity: Identity; type: ActorType; name?: string; role?: string; ref?: string };
 
 /** A partial actor: it matches whoever has every field it gives. */
 export type Match = { type: ActorType; identity?: Identity };
