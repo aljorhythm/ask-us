@@ -73,7 +73,7 @@ The types the API speaks:
 
     type Identity  = { provider: string; id: string };
     type ActorType = "reporter" | "agent support" | "human support";
-    type Actor     = { identity: Identity; type: ActorType; name?: string; role?: string };
+    type Actor     = { identity: Identity; type: ActorType; name?: string; role?: string; ref?: string };
     type Ref       = { kind: string; ref: string };
     type Match     = { type: ActorType; identity?: Identity };      // a partial actor
 
@@ -81,7 +81,7 @@ The types the API speaks:
       id: string;
       at: Date;
       actor: Actor;                       // who wrote it, as they were then
-      view: Match[];                      // who can view it
+      view: Match[];                      // who can view it. A reporter isn't sent this, or the next three
       expectedActors: Match[];            // who is expected next, worked out by ask-us; empty means nobody
       gate?: { passed: boolean; why?: string };      // set by ask-us, on support's entries for the reporter
       release?: string;                   // the held entry this one lets the reporter view
@@ -292,7 +292,6 @@ Feedback can carry references to what it's about. ask-us keeps them and hands th
 
     {
       "id": "…",
-      "reporter": { "id": "u2", "name": "Mina", "role": "team admin", "ref": "https://app.example/people/u2" },
       "text": "My chart is empty, but I logged all week.",
       "refs": [
         { "kind": "page",    "ref": "https://app.example/charts/42" },
@@ -741,20 +740,47 @@ The app calls `DELETE /reporter`, and that reporter's threads go, with everythin
 
 Nothing expires by itself: threads are kept until that call. For a guest, the app makes it when it forgets them.
 
+## What each need takes
+
+Every need in [product.md](../product.md), and what fulfils it. **Built** is on `main`. The rest has a file in
+[todo/](../todo/README.md).
+
+    need                                   call                                    what it reads or writes            built
+    say what's missing or broken           POST /threads                           threads, entries                   yes
+    add to it later                        POST /threads/:id/log                   entries                            yes
+    any news?                              GET /threads?expectedActor=me           the last entry's expectedActors    yes
+    read one, from the start               GET /threads/:id                        entries, by view                   yes
+    see only what's theirs                 every call                              threads.reporter_id, entries.view  yes
+    find what's waiting on support         GET /threads?expectedActor=me           the last entry's expectedActors    yes
+    look up a reporter                     GET /threads?reporter=u2                threads.reporter_id                yes
+    write between support                  POST /threads/:id/log                   entries.view                       yes
+    answer the reporter                    POST /threads/:id/log, with view        entries.view, gate; callers.shows  yes
+    hold a risky answer, saying why        the same call: ask-us decides           entries.gate                       every agent's
+    let a held one through                 POST /threads/:id/log, with release     entries.release                    no
+    say that nothing is owed               POST /threads/:id/log, expectedActors   entries.expected_actors            no
+    never keep the same thing twice        any POST, with the same id              entries.id, sent                   yes
+    limit how much is sent in a day        any POST by a reporter                  entries.at, by reporter            no
+    delete someone's threads               DELETE /reporter                        threads, and their entries         yes
+    let someone in, or take them away      ask-us add, set                         callers                            add only
+    ask what's missing most                SQL, on one read-only view              entries                            no
+
 ## The API in the first version
 
-    call                      a reporter, through the app     support
-    POST   /threads           start one                       -
-    POST   /threads/:id/log   add to theirs                   add to any
-    GET    /threads           theirs                          all, filtered and sorted (Finding work)
-    GET    /threads/:id       one of theirs                   any
-    DELETE /reporter          the app's own code only         -
-    GET    /openapi.json      the description, for agents and for making clients
-    GET    /health            whether it's up
+    call                      a reporter, through the app     support      answers with
+    POST   /threads           start one                       -            201 { thread: Thread }
+    POST   /threads/:id/log   add to theirs                   add to any   201 { entry: Entry }
+    GET    /threads           theirs                          all          200 { threads: Listed[] }
+    GET    /threads/:id       one of theirs                   any          200 { thread: Thread }
+    DELETE /reporter          the app's own code only         -            204, and nothing in it
+    GET    /health            anyone, with no credentials                  200 { ok: true }
+    GET    /openapi.json      anyone, with no credentials                  200, the description (not built)
+
+`Thread`, `Listed` and `Entry` are the types in [The interface](#the-interface). A `-` is refused as `not_allowed`.
 
 - **`GET /threads/:id` gives the whole log:** every entry the caller may view, in order.
 - **`GET /threads` gives each thread's first and last entry,** out of those, with its reporter and who is expected next. A
-  list of 100 stays small, and still says what was asked and where it stands.
+  list of 100 stays small, and still says what was asked and where it stands. Its parameters are in
+  [Finding work](#finding-work).
 - **The person's words come as they said them.** They are never asked to pick a category, and ask-us never asks for an
   email address.
 
@@ -764,54 +790,97 @@ Nothing expires by itself: threads are kept until that call. For a guest, the ap
     the app       Authorization: Bearer <key>
                   Ask-Us-Reporter: id=u2&name=Mina&role=team%20admin
 
-The reporter is URL-encoded, so any name works, and only `id` is required. The app's key without it is refused, and so is
-the header from anyone else.
+The reporter is URL-encoded, so any name works, and only `id` is required. `ref`, a link to them in the app, goes there too
+(not built). The app's key without the header is refused, and so is the header from anyone else.
 
-### Writing
+### What may be sent
 
-    POST /threads/t1/log
-    {
-      "id": "e4",            // a UUID: shortened here
-      "after": "e3",
-      "text": "Our bug, sorry. Fixed by Friday.",
-      "view": [{ "type": "reporter" }, { "type": "agent support" }, { "type": "human support" }]
-    }
+The body of both POST calls. A field that isn't listed is refused, so a misspelt one is never dropped in silence.
 
-    201
-    {
-      "entry": {
-        "id": "e4",
-        "gate": { "passed": false, "why": "promises a date" },
-        "view": [{ "type": "agent support" }, { "type": "human support" }],
-        "expectedActors": [{ "type": "human support" }],
-        ...
-      }
-    }
+    field            type        who                         when
+    id               UUID        everyone                    always, made up by the caller
+    text             string      everyone                    up to 4,000 characters
+    refs             Ref[]       everyone                    up to 4 KB, together with data
+    data             object      everyone
+    after            UUID        support                     needed to answer the reporter, or to release
+    view             Match[]     support                     left out: support only
+    release          UUID        a human who may answer      with id and after, and nothing else (not built)
+    expectedActors   []          support that may answer     only ever empty (not built)
 
-- **Only `id` is always needed,** with at least one of `text`, `refs`, `data`, `release` or an empty `expectedActors`.
-  `after` is needed when support writes something for the reporter to view, or releases it.
-- **The answer is the entry as it was kept,** with what ask-us worked out: the actor, the time, the gate and who is next.
-- **A held reply is a success.** It was kept, and the answer says why it was held.
-- **Starting a thread is the same,** and the answer is the thread.
-- **The caller makes the `id`,** a UUID, so a clash says nothing about an entry they can't view. Sending the same one again with the same content gives the first answer again, so a retry is
-  safe.
+- **At least one of** `text`, `refs`, `data`, `release` or an empty `expectedActors`.
+- **A reporter's `view` and `after` do nothing.** Their entries are always for them and all of support.
+- **The caller makes the `id`,** a UUID, so a clash says nothing about an entry they can't view. Sending the same one again
+  with the same content gives the first answer again, so a retry is safe.
+- **`after` is checked and not kept.** It's the last entry the writer read.
+
+### What comes back
+
+The entry as it was kept, with what ask-us worked out:
+
+    field                                support is sent it     a reporter is sent it
+    id, at, actor, text, refs, data      yes                    yes
+    view, gate, release                  yes                    never
+    expectedActors, on an entry          yes                    never
+    expectedActors, on a thread          yes                    only whether it's them: reporter, or an empty list
+
+- **A field with nothing in it is left out.**
+- **A released entry comes to the reporter as itself,** with its writer, and the time and place of its release.
+
+### Each kind of entry, sent and kept
+
+IDs are shortened, and `support` stands for its two matchers.
+
+    Mina starts a thread
+      POST /threads          { id: "e1", text: "My chart is empty" }
+      kept                   view: [reporter, support]   expectedActors: [agent support]
+
+    helper writes to support
+      POST /threads/t1/log   { id: "e2", text: "A skipped day makes the chart draw nothing." }
+      kept                   view: [support]             expectedActors: [human support]
+
+    helper answers Mina, and it's held
+      POST /threads/t1/log   { id: "e3", after: "e2", text: "Fixed by Friday.", view: [reporter, support] }
+      kept                   view: [support]             expectedActors: [human support]
+                             gate: { passed: false, why: "promises a date" }
+
+    Sam lets it through
+      POST /threads/t1/log   { id: "e4", after: "e3", release: "e3" }
+      kept                   view: [support]             expectedActors: [reporter]
+
+    or Sam answers in his own words
+      POST /threads/t1/log   { id: "e4", after: "e3", text: "We're fixing it.", view: [reporter, support] }
+      kept                   view: [reporter, support]   expectedActors: [reporter]
+                             gate: { passed: true }
+
+    or Sam sends it back
+      POST /threads/t1/log   { id: "e4", text: "No dates, please" }
+      kept                   view: [support]             expectedActors: [agent support]
+
+    Mina said thanks, and Sam sees nothing is owed
+      POST /threads/t1/log   { id: "e6", expectedActors: [] }
+      kept                   view: [support]             expectedActors: []
+
+**A held answer is a success,** a 201: it was kept, and `gate` says why it was held.
 
 ### Errors
 
 One shape, with a message that says what to do next, since it's often an agent that reads it:
 
     409
-    { "error": { "code": "newer_entry", "message": "Mina wrote after e3. Read the thread, then answer." } }
+    { "error": { "code": "newer_entry", "message": "Something was added since that entry. Read the thread, then answer." } }
 
     status   code              when
-    400      invalid           a field is missing or wrong
+    400      invalid           a field is missing, wrong or not known; an answer without after; releasing what isn't held,
+                               or is released already
     401      unknown_caller    the credentials aren't known
-    403      not_allowed       the actor may not do this
+    403      not_allowed       the actor may not do this: support starting a thread, a view wider than their shows, an agent
+                               releasing, or saying nobody without being trusted to answer
     404      not_found         it isn't there, or isn't theirs: the answer is the same
     409      newer_entry       something they can view was added after the one they saw
     409      id_reused         the same id, with different content
-    413      too_long          over the limit for one entry
-    429      too_many          over a limit for the day, with retryAt
+    413      too_long          over the limit for one entry, or a body over 64 KB
+    429      too_many          over a limit for the day, with retryAt (not built)
+    500      broken            ask-us failed: try again in a while
 
 ### Changes to it
 
@@ -822,15 +891,53 @@ change that would break one gets a path of its own.
 
 One Postgres database, and three tables:
 
-    threads    id, reporter
-    entries    thread, order in it, and the entry
-    callers    the app and each actor on support: name, type, key or password (hashed), shows
+```mermaid
+erDiagram
+  threads ||--|{ entries : "its log"
+  threads {
+    uuid id PK
+    text reporter_id "indexed"
+    jsonb reporter "Actor, as they were at the start"
+  }
+  entries {
+    uuid thread PK, FK
+    integer n PK "its place in the log"
+    uuid id UK "made up by the caller"
+    timestamptz at
+    jsonb actor "Actor, as they were then"
+    jsonb view "Match[]"
+    jsonb expected_actors "Match[]"
+    jsonb gate "passed, why"
+    uuid release UK "the held entry it lets out"
+    text text
+    jsonb refs "Ref[]"
+    jsonb data
+    text sent "hash of what was sent"
+  }
+  callers {
+    text id PK
+    text type "app, agent support, human support"
+    text name UK
+    jsonb shows "Match[]"
+    text secret "hash of a key or a password"
+  }
+```
 
+**Not there yet:** `release`, and `expected_actors` is still named `next`.
+
+- **`callers` isn't linked to `entries`.** An entry has its writer as they were, so taking someone away changes no log.
+- **`sent` tells a retry from an id used twice.** It's never sent to anyone.
+- **`release` is unique,** so the database itself refuses to release something twice.
+- **There is no table for** reporters, the gate, holds or whose turn it is. Each is read from the entries.
 - **Entries have one order.** Writing locks the thread, so two writers at once come one after the other, and the second is
   told if that matters (`newer_entry`).
 - **The database refuses to change an entry,** and not only the code. Nothing but deleting a reporter removes one.
-- **Who is expected is read from the last entry,** with an index. A copy on the thread is added only if that is too slow.
+- **Who is expected is read from the last entry,** found by the key on thread and place. A copy on the thread is added only if
+  that is too slow.
 - **Deleting a reporter really deletes:** their threads and everything in them. A backup keeps it until that backup goes.
+
+**Still to design:** where wrong passwords are counted, so that they slow down. It comes with
+[the limits](../todo/limits.md).
 
 ## Rules
 
