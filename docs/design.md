@@ -54,8 +54,8 @@ client covers the app's side of it, always for one reporter:
 
     const mina = askUs({ url, key }).for({ id: "u2", name: "Mina" });
 
-    mina.send({ id, text, refs, thread })      // start a thread, or add to one
-    mina.threads()                             // theirs: the first and last entry of each
+    mina.send({ text, refs, thread, id })      // start a thread, or add to one: { thread, entry }
+    mina.threads({ news: true })               // theirs: the first and last entry of each. news: only what has an answer
     mina.thread(id)                            // one, with its whole log
     mina.forget()                              // delete everything of theirs
 
@@ -96,6 +96,7 @@ The types the API speaks:
       | { ok: true;  value: T }
       | { ok: false; code: string; message: string; retryAt?: Date };      // the API's codes, or "unreachable"
 
+- **It gives back what a reporter is sent,** which is less than these types: no `view`, `gate`, `release` or who is expected.
 - **The app can't make a call without saying who it's for,** so it's harder to mix two people up.
 - **Every call of the client answers with a `Result`,** and never throws.
 
@@ -156,7 +157,7 @@ on the app's own host, passed on to ask-us.
     app.all("/ask-us/*", askUsProxy({
       url: process.env.ASK_US_URL,
       key: process.env.ASK_US_KEY,
-      reporter: (request) => signedInReporter(request),      // { id, name }, or nothing: refused
+      reporter: (request) => signedInReporter(request),      // { id, name, role, ref }, or nothing: refused
     }));
 
 ```mermaid
@@ -174,9 +175,11 @@ sequenceDiagram
 - **It adds two things, the app's key and the reporter,** and takes out the person's sign-in and anything the request
   claims about who it is. ask-us never sees the app's cookies or tokens.
 - **It passes on four calls:** start a thread, add to one, list their own, and read one. Deleting a reporter isn't one of them:
-  the app does that itself.
+  the app does that itself. Anything else is a 404.
 - **It is for reporters.** How support reaches ask-us is up to whoever runs it, and ask-us has no opinion on it: support
   needs the address and its credentials, wherever it is.
+- **It answers for itself in three cases:** 401 when nobody is signed in, 413 over 64 KB, and 502 `unreachable` when ask-us
+  doesn't answer within 10 seconds.
 - **It has no other logic,** so an app in another language does the same with a few lines of its own.
 - **The app's own protections still apply,** such as its checks on requests from other sites.
 
@@ -224,8 +227,9 @@ says who wrote it, a person or an agent, and is passed on as that, not as someth
 
 - **Two settings and one function:** the address, the key, and who is signed in. Everything else has a default.
 - **It never throws into the app.** `send` answers whether it was kept, so the app can say "couldn't send, try again".
-- **It handles retries,** with an id made once for each thing said.
-- **It runs on the app's server only,** since it holds the key.
+- **It tries a failure once more,** with the same id, so nothing is kept twice. To try again later, the app gives an `id` of its
+  own and sends the same one.
+- **It runs on the app's server only,** since it holds the key, and sends that key to the one address it was given.
 - **It is thin:** types, and calls to the HTTP API. The log, access and storage stay in the service.
 
 ## Running it
@@ -792,8 +796,8 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
     the app       Authorization: Bearer <key>
                   Ask-Us-Reporter: id=u2&name=Mina&role=team%20admin
 
-The reporter is URL-encoded, so any name works, and only `id` is required. `ref`, a link to them in the app, goes there too
-(not built). The app's key without the header is refused, and so is the header from anyone else.
+The reporter is URL-encoded, so any name works, and only `id` is required. `ref`, a link to them in the app, goes there too.
+The app's key without the header is refused, and so is the header from anyone else.
 
 ### What may be sent
 

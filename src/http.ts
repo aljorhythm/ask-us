@@ -1,12 +1,11 @@
 import { z } from "zod";
+import { readBody } from "./body.ts";
 import { authorise, type Caller } from "./callers.ts";
 import type { Check } from "./check.ts";
 import { parseEntry } from "./entry.ts";
 import { Failure } from "./failure.ts";
 import type { Sql } from "./sql.ts";
 import { addEntry, forget, listThreads, readThread, startThread, type Someone } from "./store.ts";
-
-const largestBody = 64 * 1024;
 
 const answer = (status: number, body: unknown) => Response.json(body, { status });
 const failed = (failure: Failure) => answer(failure.status, { error: { code: failure.code, message: failure.message } });
@@ -61,10 +60,10 @@ function identity(caller: Caller, header: string | null): Someone {
     return { actor: { identity: { provider: "ask-us", id: caller.id }, type: caller.type, name: caller.name }, shows: caller.shows };
   }
   const reporter = new URLSearchParams(header ?? "");
-  const [id, name, role] = [reporter.get("id"), reporter.get("name"), reporter.get("role")];
+  const [id, name, role, ref] = [reporter.get("id"), reporter.get("name"), reporter.get("role"), reporter.get("ref")];
   if (header?.includes("%00")) throw new Failure("invalid", "Ask-Us-Reporter has a character that can't be kept.");
   if (!id) throw new Failure("invalid", "Say who this is for: Ask-Us-Reporter: id=...&name=..., URL-encoded.");
-  return { actor: { identity: { provider: "app", id }, type: "reporter", ...(name ? { name } : {}), ...(role ? { role } : {}) }, shows: [] };
+  return { actor: { identity: { provider: "app", id }, type: "reporter", ...(name ? { name } : {}), ...(role ? { role } : {}), ...(ref ? { ref } : {}) }, shows: [] };
 }
 
 function onlyReporter(someone: Someone): Someone {
@@ -86,16 +85,10 @@ function parseFilter(params: URLSearchParams) {
 }
 
 async function json(request: Request): Promise<unknown> {
-  const body: AsyncIterable<Uint8Array> | Uint8Array[] = request.body ?? [];
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of body) {
-    size += chunk.byteLength;
-    if (size > largestBody) throw new Failure("too_long", "The request is over 64 KB.");
-    chunks.push(chunk);
-  }
+  const body = await readBody(request);
+  if (body === undefined) throw new Failure("too_long", "The request is over 64 KB.");
   try {
-    return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    return JSON.parse(body);
   } catch {
     throw new Failure("invalid", "The body isn't JSON.");
   }

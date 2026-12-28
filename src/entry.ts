@@ -46,6 +46,7 @@ const StoredActor = z.object({
   type: z.enum(["reporter", "agent support", "human support"]),
   name: z.string().exactOptional(),
   role: z.string().exactOptional(),
+  ref: z.string().exactOptional(),
 });
 
 /** An entry as it's kept. */

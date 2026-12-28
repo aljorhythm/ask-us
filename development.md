@@ -21,6 +21,9 @@ src/store.ts          threads and their logs: starting, adding, reading, listing
 src/callers.ts        the app and support: their keys and passwords, and whose a request's are
 src/http.ts           the API: a Request in, a Response out
 src/server.ts         that API on a port
+src/client.ts         the app's side, for its own code
+src/proxy.ts          the app's side, on a path of its own
+src/reach.ts, body.ts what those share: calling ask-us, and reading a body
 src/cli.ts, add.ts    the ask-us command
 src/migrate.ts        brings the tables up to date, from the SQL files in src/migrations/
 src/sql.ts            the few things ask-us needs of a database
