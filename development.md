@@ -16,6 +16,7 @@ needed.
 src/actor.ts          who someone is, and the matchers behind view, next and shows
 src/entry.ts          an entry: what may be sent, what is kept, and what each reader is sent back
 src/expected.ts       who is expected after an entry
+src/check.ts          asks the app's check about an agent's answer, and holds when in doubt
 src/store.ts          threads and their logs: starting, adding, reading, listing, deleting
 src/callers.ts        the app and support: their keys and passwords, and whose a request's are
 src/http.ts           the API: a Request in, a Response out
@@ -34,7 +35,7 @@ scripts/*.mts         copied from aljorhythm/devtools' shared/ as they are: neve
 ## Trying it
 
 `ask-us-dev` runs ask-us on localhost:3000 on a Postgres in memory, with an app, an agent and a human added, and prints a
-`curl` for each. On a database of your own:
+`curl` for each. Its check holds an answer that names a day, a time or a price. On a database of your own:
 
 ```bash
 export DATABASE_URL=postgres://localhost/ask_us

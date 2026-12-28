@@ -757,8 +757,8 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
     look up a reporter                     GET /threads?reporter=u2                threads.reporter_id                yes
     write between support                  POST /threads/:id/log                   entries.view                       yes
     answer the reporter                    POST /threads/:id/log, with view        entries.view, gate; callers.shows  yes
-    hold a risky answer, saying why        the same call: ask-us decides           entries.gate                       every agent's
-    let a held one through                 POST /threads/:id/log, with release     entries.release                    no
+    hold a risky answer, saying why        the same call: ask-us decides           entries.gate                       yes
+    let a held one through                 POST /threads/:id/log, with release     entries.release                    yes
     say that nothing is owed               POST /threads/:id/log, expectedActors   entries.expected_actors            yes
     never keep the same thing twice        any POST, with the same id              entries.id, sent                   yes
     limit how much is sent in a day        any POST by a reporter                  entries.at, by reporter            no
@@ -806,7 +806,7 @@ The body of both POST calls. A field that isn't listed is refused, so a misspelt
     data             object      everyone
     after            UUID        support                     needed to answer the reporter, release or say nobody
     view             Match[]     support                     left out: support only
-    release          UUID        a human who may answer      with id and after, and nothing else (not built)
+    release          UUID        a human who may answer      with id and after, and nothing else
     expectedActors   []          support that may answer     only ever empty, for nobody; with after
 
 - **At least one of** `text`, `refs`, `data`, `release` or an empty `expectedActors`.
@@ -924,8 +924,6 @@ erDiagram
     text secret "hash of a key or a password"
   }
 ```
-
-**Not there yet:** `release`.
 
 - **`callers` isn't linked to `entries`.** An entry has its writer as they were, so taking someone away changes no log.
 - **`sent` tells a retry from an id used twice.** It's never sent to anyone.

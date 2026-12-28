@@ -21,9 +21,11 @@ const NewEntry = z
     text: z.string().min(1).optional(),
     refs: z.array(Ref).optional(),
     data: z.record(z.string(), z.unknown()).optional(),
+    release: z.uuid().optional(),
     expectedActors: z.array(Matcher).max(0, "it can only be empty, for nobody. Otherwise leave it out, and it's worked out").optional(),
   })
-  .refine((e) => [e.text, e.refs, e.data, e.expectedActors].some((given) => given !== undefined), "send at least one of text, refs, data and an empty expectedActors")
+  .refine((e) => [e.text, e.refs, e.data, e.release, e.expectedActors].some((given) => given !== undefined), "send at least one of text, refs, data, release and an empty expectedActors")
+  .refine((e) => !e.release || [e.text, e.refs, e.data, e.view, e.expectedActors].every((given) => given === undefined), "a release goes with id and after, and nothing else")
   .refine((e) => !unkeepable.test(JSON.stringify(e)), "there is a null or half a character in it, which can't be kept");
 export type NewEntry = z.infer<typeof NewEntry>;
 
@@ -54,6 +56,7 @@ export const Entry = z.object({
   view: z.array(Matcher),
   expected_actors: z.array(Matcher),
   gate: z.object({ passed: z.boolean(), why: z.string().optional() }).nullable(),
+  release: z.string().nullable(),
   text: z.string().nullable(),
   refs: z.array(Ref).nullable(),
   data: z.record(z.string(), z.unknown()).nullable(),
@@ -63,12 +66,22 @@ export type Entry = z.infer<typeof Entry>;
 export const Thread = z.object({ id: z.string(), reporter: StoredActor });
 export type Thread = z.infer<typeof Thread>;
 
-const without = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null));
+/** An entry with everything in it, as support is sent it and the app's check is given it. */
+export type Shown = Pick<Entry, "id" | "at" | "actor" | "view"> & { expectedActors: Match[]; gate?: { passed: boolean; why?: string | undefined }; release?: string } & ForReporter;
+type ForReporter = { text?: string; refs?: z.infer<typeof Ref>[]; data?: Record<string, unknown> };
+
+export function shown(entry: Entry): Shown {
+  const { gate, release } = entry;
+  return { ...forReporter(entry), view: entry.view, expectedActors: entry.expected_actors, ...(gate && { gate }), ...(release !== null && { release }) };
+}
+
+function forReporter({ id, at, actor, text, refs, data }: Entry) {
+  return { id, at, actor, ...(text !== null && { text }), ...(refs && { refs }), ...(data && { data }) };
+}
 
 /** An entry as someone is sent it. A reporter isn't told who else can view it, who is expected, or that there is a gate. */
-export function sent(entry: Entry, to: Actor): Record<string, unknown> {
-  const { view, expected_actors: expectedActors, gate, ...rest } = entry;
-  return without(to.type === "reporter" ? rest : { ...rest, view, expectedActors, gate });
+export function sent(entry: Entry, to: Actor): ReturnType<typeof forReporter> | Shown {
+  return to.type === "reporter" ? forReporter(entry) : shown(entry);
 }
 
 /** Who is expected, as someone is told it. A reporter learns only whether it's them. */

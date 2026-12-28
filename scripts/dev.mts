@@ -7,11 +7,12 @@ import { pgliteSql } from "../test/pglite.ts";
 
 const sql = pgliteSql(new PGlite());
 await migrate(sql);
+const promise = /\d|\$|(mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|week|month/i;
 const password = () => Promise.resolve("only-for-dev");
 const app = await add(sql, ["app"], password);
-const helper = await add(sql, ["agent", "helper"], password);
+const helper = await add(sql, ["agent", "helper", "--shows", "support,reporter"], password);
 await add(sql, ["human", "sam", "--shows", "support,reporter"], password);
-const { port } = await serve(sql, Number(process.env.PORT ?? 3000));
+const { port } = await serve(sql, Number(process.env.PORT ?? 3000), { check: (answer) => Promise.resolve(promise.test(answer.text ?? "") ? { passed: false, why: "names a day, a time or a price" } : { passed: true }) });
 
 console.log(`ask-us is at http://localhost:${String(port)}, and forgets everything when it stops.
 

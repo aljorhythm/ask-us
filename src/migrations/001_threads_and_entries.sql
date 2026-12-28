@@ -23,6 +23,7 @@ CREATE TABLE ask_us.entries (
   view jsonb NOT NULL,
   expected_actors jsonb NOT NULL, -- matchers: whose turn it is after this, and nobody's if empty
   gate jsonb,
+  release uuid UNIQUE REFERENCES ask_us.entries (id), -- the held entry this lets the reporter view
   text text,
   refs jsonb,
   data jsonb,
