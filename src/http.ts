@@ -45,7 +45,7 @@ async function route(sql: Sql, request: Request, { check }: Options): Promise<Re
   if (!caller) throw new Failure("unknown_caller", "These credentials aren't known. Send a key, or a username and password.");
   const someone = identity(caller, request.headers.get("ask-us-reporter"));
 
-  if (at === "GET /threads") return answer(200, { threads: await listThreads(sql, someone.actor, parseFilter(url.searchParams)) });
+  if (at === "GET /threads") return answer(200, await listThreads(sql, someone.actor, parseFilter(url.searchParams, someone.actor)));
   if (at === "POST /threads") return answer(201, { thread: await startThread(sql, onlyReporter(someone), parseEntry(await json(request), someone.actor)) });
   if (at === "DELETE /reporter") {
     await forget(sql, onlyReporter(someone).actor);

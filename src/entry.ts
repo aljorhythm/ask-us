@@ -39,9 +39,12 @@ export const ReportersEntry = z.strictObject({ id: NewEntry.shape.id, text: NewE
   .refine((e) => [e.text, e.refs, e.data].some((given) => given !== undefined), "Say something: send text, or refs or data.")
   .refine(keepable, "there is a null or half a character in it, which can't be kept");
 
+const wrong = ({ path, message }: z.core.$ZodIssue) =>
+  path[0] === "refs" ? 'refs: send a list, each like {"kind": "page", "ref": "https://..."}' : [path.join("."), message].filter(Boolean).join(": ");
+
 export function parseEntry(body: unknown, writer: Actor): NewEntry {
   const parsed = (writer.type === "reporter" ? ReportersEntry : NewEntry).safeParse(body);
-  if (!parsed.success) throw new Failure("invalid", parsed.error.issues.map((i) => [i.path.join("."), i.message].filter(Boolean).join(": ")).join(". "));
+  if (!parsed.success) throw new Failure("invalid", [...new Set(parsed.error.issues.map(wrong))].join(". "));
   const { text = "", refs, data } = parsed.data;
   if (text.length > longestText) throw new Failure("too_long", `The text is ${String(text.length)} characters, and the most is ${String(longestText)}. Shorten it.`);
   if (Buffer.byteLength(JSON.stringify([refs, data])) > mostBeside) throw new Failure("too_long", "refs and data are over 4 KB together. Send less, or a reference to it.");
