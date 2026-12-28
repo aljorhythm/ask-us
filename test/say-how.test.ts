@@ -8,7 +8,7 @@ import { testDb } from "./db.ts";
 
 const Refused = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 const One = z.object({ thread: z.looseObject({ id: z.string(), news: z.boolean().optional() }) });
-const List = z.object({ threads: z.array(z.looseObject({ news: z.boolean().optional() })) });
+const List = z.object({ more: z.boolean(), threads: z.array(z.looseObject({ news: z.boolean().optional() })) });
 
 let handle: (request: Request) => Promise<Response>;
 let mina: Record<string, string>;
@@ -36,6 +36,7 @@ describe("the app's address says how to use it", () => {
     const guide = await at("GET", path);
     expect([guide.status, guide.headers.get("content-type")]).toEqual([200, "text/plain; charset=utf-8"]);
     const text = await guide.text();
+    expect(text).toContain("Send exactly the same again");
     for (const call of ["POST /ask-us/threads\n", "POST /ask-us/threads/{id}/log\n", "GET /ask-us/threads\n", "GET /ask-us/threads/{id}\n"]) expect(text).toContain(call);
   });
 
@@ -87,4 +88,37 @@ test("a reporter is told whether there is news, and never who is expected", asyn
   const theirs = One.parse(await (await ask(sam, "GET", `/threads/${thread.id}`)).json()).thread;
   expect(theirs).toMatchObject({ expectedActors: [{ type: "reporter" }] });
   expect(theirs).not.toHaveProperty("news");
+});
+
+test("sent again but not quite the same, they learn that the first was kept, and make no second", async () => {
+  const first = { id: randomUUID(), text: "My chart is empty.", refs: [{ kind: "page", ref: "/chart" }] };
+  await send(mina, "/threads", first);
+  const kept = [409, "id_reused", "A message with this id was kept already, and this one differs. If it's the same message, there is nothing more to do. If it's another, make a new id."];
+  expect(await why(await send(mina, "/threads", { id: first.id, text: first.text }))).toEqual(kept);
+  const other = { ...mina, "ask-us-reporter": "id=u3" };
+  expect(await why(await send(other, "/threads", first))).toEqual([409, "id_reused", "This id was used for something else. Make a new one."]);
+});
+
+test("refs in the wrong shape are answered with the right one", async () => {
+  const shape = [400, "invalid", 'refs: send a list, each like {"kind": "page", "ref": "https://..."}'];
+  for (const refs of [["/chart"], "/chart", [{}], [{ kind: "page", ref: "/chart", note: "x" }]]) expect(await why(await send(mina, "/threads", { text: "x", refs }))).toEqual(shape);
+});
+
+test("a reporter can't ask for someone's threads by name, and isn't told that support can", async () => {
+  const [status, , message] = await why(await ask(mina, "GET", "/threads?reporter=u3"));
+  expect([status, message]).toEqual([400, "Use expectedActor=me, limit (1 to 100) and sortBy (earliestLastLog or latestLastLog)."]);
+  expect((await ask(sam, "GET", "/threads?reporter=u3")).status).toBe(200);
+});
+
+test("a list says when there are more than it holds", async () => {
+  const dana = { ...mina, "ask-us-reporter": "id=dana" };
+  for (const text of ["One", "Two"]) await send(dana, "/threads", { text });
+  const list = async (who: Record<string, string>, query: string) => {
+    const { threads, more } = List.parse(await (await ask(who, "GET", `/threads?${query}`)).json());
+    return [threads.length, more];
+  };
+  expect(await list(dana, "limit=1")).toEqual([1, true]);
+  expect(await list(dana, "limit=2")).toEqual([2, false]);
+  expect(await list(dana, "")).toEqual([2, false]);
+  expect(await list(sam, "reporter=dana&limit=1")).toEqual([1, true]);
 });

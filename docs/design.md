@@ -673,7 +673,7 @@ the same API for all four.
 
     parameter        values                                      when left out
     expectedActor    me                                          any thread the caller may view
-    reporter         a reporter's id, for support only           any reporter
+    reporter         a reporter's id; refused from a reporter    any reporter
     limit            1 to 100                                    100
     sortBy           earliestLastLog, latestLastLog              earliestLastLog
 
@@ -778,7 +778,7 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
     call                      a reporter, through the app     support      answers with
     POST   /threads           start one                       -            201 { thread: Thread }
     POST   /threads/:id/log   add to theirs                   add to any   201 { entry: Entry }
-    GET    /threads           theirs                          all          200 { threads: Listed[] }
+    GET    /threads           theirs                          all          200 { threads: Listed[], more: boolean }
     GET    /threads/:id       one of theirs                   any          200 { thread: Thread }
     DELETE /reporter          the app's own code only         -            204, and nothing in it
     GET    /                  anyone, with no credentials                  200, how support uses it, in short, as text
@@ -789,8 +789,8 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
 
 - **`GET /threads/:id` gives the whole log:** every entry the caller may view, in order.
 - **`GET /threads` gives each thread's first and last entry,** out of those, with its reporter and who is expected next. A
-  list of 100 stays small, and still says what was asked and where it stands. Its parameters are in
-  [Finding work](#finding-work).
+  list of 100 stays small, and still says what was asked and where it stands. `more` says whether there are others beyond
+  it. Its parameters are in [Finding work](#finding-work).
 - **The person's words come as they said them.** They are never asked to pick a category, and ask-us never asks for an
   email address.
 
@@ -822,7 +822,8 @@ The body of both POST calls. A field that isn't listed is refused, so a misspelt
   support, and whose turn it is isn't theirs to say.
 - **A blank `text` is refused.**
 - **The caller makes the `id`,** a UUID, so a clash says nothing about an entry they can't view. Sending the same one again
-  with the same content gives the first answer again, so a retry is safe.
+  with the same content gives the first answer again, so a retry is safe. Other content is refused, and its own writer is
+  told that the first was kept, so they don't send it twice under a new one.
 - **`after` is checked and not kept.** It's the last entry the writer read.
 
 ### What comes back

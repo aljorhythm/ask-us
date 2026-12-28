@@ -21,7 +21,7 @@ Read one, with every message
   GET ${at}/threads/{id}
 
 - {id} in an address is the thread's id. The "id" you send is the message's.
-- Not sure it arrived? Send the same id and text again: it's kept once.
+- Not sure it arrived? Send exactly the same again, with the same id: it's kept once.
 - text is at most 4,000 characters. Beside it, "refs" can say what it's about:
   [{"kind": "page", "ref": "https://..."}].
 - The makers read everything, but may not answer, and nobody can say when. Look again another day.

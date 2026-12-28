@@ -22,7 +22,7 @@ const Whole = z.strictObject({ id: z.uuid(), reporter: StoredActor.strict(), exp
 const Listed = z.strictObject({ id: z.uuid(), reporter: StoredActor.strict(), expectedActors: Expected.optional(), news: News, first: EntryOut, last: EntryOut });
 
 export const ThreadOut = z.strictObject({ thread: Whole });
-export const ThreadsOut = z.strictObject({ threads: z.array(Listed) });
+export const ThreadsOut = z.strictObject({ threads: z.array(Listed), more: z.boolean().describe("Whether there are more than these. Ask for up to 100, or sort the other way.") });
 export const KeptOut = z.strictObject({ entry: EntryOut });
 export const ErrorOut = z.strictObject({ error: z.strictObject({ code: z.string(), message: z.string().describe("What to do next.") }) });
 

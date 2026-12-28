@@ -55,7 +55,7 @@ export async function readThread(sql: Query, reader: Actor, id: string) {
   return whole(sql, reader, id);
 }
 
-/** Threads with the first and last entry their reader can view, by the time of that last one. */
+/** Threads with the first and last entry their reader can view, by the time of that last one, and whether there are more. */
 export async function listThreads(sql: Query, reader: Actor, filter: Filter) {
   const canView = "(ask_us.matches(e.view, $1, $2::jsonb) OR e.actor->'identity' = $2::jsonb OR ($1 = 'reporter' AND e.release IS NOT NULL))";
   const rows = await sql.query(
@@ -67,19 +67,22 @@ export async function listThreads(sql: Query, reader: Actor, filter: Filter) {
      WHERE ($3::text IS NULL OR t.reporter_id = $3) AND (NOT $4::boolean OR ask_us.matches(now_.expected_actors, $1, $2::jsonb))
      ORDER BY last_.at ${filter.sortBy === "earliestLastLog" ? "ASC" : "DESC"}, t.id
      LIMIT $5`,
-    [reader.type, JSON.stringify(reader.identity), reader.type === "reporter" ? reader.identity.id : (filter.reporter ?? null), filter.expectedActor === "me", filter.limit],
+    [reader.type, JSON.stringify(reader.identity), reader.type === "reporter" ? reader.identity.id : (filter.reporter ?? null), filter.expectedActor === "me", filter.limit + 1],
   );
   const Listed = Thread.extend({ expected_actors: z.array(Matcher), first: Entry, last: Entry });
-  const threads = z.array(Listed).parse(rows);
+  const threads = z.array(Listed).parse(rows.slice(0, filter.limit));
   const released = threads.flatMap((t) => [t.first, t.last]).flatMap((e) => e.release ?? []);
   const held = reader.type === "reporter" && released.length > 0 ? z.array(Entry).parse(await sql.query("SELECT * FROM ask_us.entries WHERE id = ANY($1)", [released])) : [];
-  return threads.map(({ id, reporter, expected_actors, first, last }) => ({
-    id,
-    reporter,
-    ...turn(expected_actors, reader),
-    first: sent(asReleased(first, held), reader),
-    last: sent(asReleased(last, held), reader),
-  }));
+  return {
+    threads: threads.map(({ id, reporter, expected_actors, first, last }) => ({
+      id,
+      reporter,
+      ...turn(expected_actors, reader),
+      first: sent(asReleased(first, held), reader),
+      last: sent(asReleased(last, held), reader),
+    })),
+    more: rows.length > filter.limit,
+  };
 }
 
 export async function forget(sql: Query, reporter: Actor): Promise<void> {
@@ -125,7 +128,9 @@ async function earlier(tx: Query, writer: Actor, entry: NewEntry, thread?: strin
   const rows = z.array(Entry.extend({ thread: z.string(), sent: z.string() })).parse(await tx.query("SELECT * FROM ask_us.entries WHERE id = $1", [entry.id]));
   const found = rows[0];
   if (!found) return undefined;
-  if (found.sent !== hashOf(thread, entry) || !sameIdentity(found.actor.identity, writer.identity)) throw new Failure("id_reused", "This id was used for something else. Make a new one.");
+  // Someone else's: nothing is said of it.
+  if (!sameIdentity(found.actor.identity, writer.identity)) throw new Failure("id_reused", "This id was used for something else. Make a new one.");
+  if (found.sent !== hashOf(thread, entry)) throw new Failure("id_reused", "A message with this id was kept already, and this one differs. If it's the same message, there is nothing more to do. If it's another, make a new id.");
   return { thread: found.thread, entry: Entry.parse(found) };
 }
 
