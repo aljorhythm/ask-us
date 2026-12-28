@@ -84,13 +84,15 @@ The types the API speaks:
       expectedActors: Match[];            // who is expected next, worked out by ask-us; empty means nobody
       gate?: { passed: boolean; why?: string };      // set by ask-us, on support's entries for the reporter
       release?: string;                   // the held entry this one lets the reporter view
+      released?: { actor: Actor; text?: string; refs?: Ref[]; data?: Record<string, unknown> };      // what that was
+      releasedAt?: Date;                  // on a held entry: when it was let out
       text?: string;
       refs?: Ref[];                       // what it's about
       data?: Record<string, unknown>;     // anything else, such as { label: "broken" }
     };
 
-    type Thread  = { id: string; reporter: Actor; expectedActors: Match[]; held: string[]; log: Entry[] };
-    type Listed  = { id: string; reporter: Actor; expectedActors: Match[]; held: string[]; first: Entry; last: Entry };
+    type Thread  = { id: string; reporter: Actor; expectedActors: Match[]; held: Entry[]; log: Entry[] };
+    type Listed  = { id: string; reporter: Actor; expectedActors: Match[]; held: Entry[]; first: Entry; last: Entry };
 
     type Result<T> =
       | { ok: true;  value: T }
@@ -451,6 +453,10 @@ They answer with an entry, as with everything else:
   was held, it comes after that. The time it was written would put it above something they have already read past, and give
   away that it was held.
 - **Only what is held can be released, and once.** Anything else is `invalid`.
+- **Not once the reporter has been answered since,** by a human or by another release. Otherwise a draft that someone chose
+  to replace could still go out after their own answer. A word between support doesn't stop it.
+- **Support sees what became of it.** The release is sent with `released`, what went out and who wrote it, and the held entry
+  with `releasedAt`. Both are worked out when they're read, for whoever may view the other entry, and neither is kept.
 
 ### The check
 
@@ -481,8 +487,8 @@ No check catches everything, so an app starts strict. That has a cost: a rule th
 "a skipped day makes the chart draw nothing", and the reporter waits for a human over nothing. The releases in the log show
 what can be loosened.
 
-**Support finds what's held by `held`,** on each thread in a list and when read: the ids of the answers held since a human on
-support last wrote. An agent's note after a held answer would otherwise hide it, since a list has only the first and last entry.
+**Support finds what's held by `held`,** on each thread in a list and when read: the answers held since a human on support
+last wrote, each with its text and why. An agent's note after a held answer would otherwise hide it, since a list has only the first and last entry.
 
 ## Who is expected next
 
@@ -837,7 +843,7 @@ The entry as it was kept, with what ask-us worked out:
 
     field                                support is sent it     a reporter is sent it
     id, at, actor, text, refs, data      yes                    yes
-    view, gate, release                  yes                    never
+    view, gate, release, released(At)    yes                    never
     expectedActors, on an entry          yes                    never
     expectedActors, on a thread          yes                    never
     news, on a thread                    never                  yes: whether there is an answer they haven't written back to
@@ -890,7 +896,7 @@ One shape, with a message that says what to do next, since it's often an agent t
 
     status   code              when
     400      invalid           a field is missing, wrong or not known; after left out where it's needed; releasing what isn't held,
-                               or is released already
+                               is released already, or was answered over since
     401      unknown_caller    the credentials aren't known
     403      not_allowed       the actor may not do this: support starting a thread, a view wider than their shows, an agent
                                releasing, or saying nobody without being trusted to answer

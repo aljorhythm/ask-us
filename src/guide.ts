@@ -34,7 +34,10 @@ Sign in on every call but this one: an agent with its key (Bearer), a human with
 
 What waits for you, the longest wait first
   GET /threads?expectedActor=me
-  "held" lists the answers in a thread that wait for a human to let through, whatever was written after them.
+  "held" has the answers in a thread that wait for a human to let through, and why, whatever was written after them.
+
+Everything one person asked, waiting or not
+  GET /threads?reporter=<the id of their identity>
 
 Read one, with everything you may view
   GET /threads/{id}
@@ -42,6 +45,7 @@ Read one, with everything you may view
 Write to the rest of support. The reporter can't view it, and the other side of support, agents or humans, is expected next
   POST /threads/{id}/log
   {"id": "<a new UUID you make up>", "text": "A skipped day makes the chart draw nothing."}
+  Once the reporter was answered and it's their turn, a note is kept but calls nobody back.
 
 Answer the reporter. "after" is the id of the last entry you read
   POST /threads/{id}/log

@@ -34,9 +34,8 @@ export async function addEntry(sql: Sql, writer: Someone, threadId: string, entr
   return sql.transaction(async (tx) => {
     await reach(tx, writer.actor, threadId, "FOR UPDATE"); // one writer at a time, so entries have one order
     const again = await earlier(tx, writer.actor, entry, threadId);
-    if (again) return sent(again.entry, writer.actor);
     const log = await readLog(tx, threadId);
-    return sent(await append(tx, writer, threadId, log, entry, checked), writer.actor);
+    return sent(again?.entry ?? (await append(tx, writer, threadId, log, entry, checked)), writer.actor, log.filter(canView(writer.actor)));
   });
 }
 
@@ -47,7 +46,7 @@ async function ask(sql: Query, writer: Someone, threadId: string, entry: NewEntr
   const log = await readLog(sql, threadId);
   if (!decide(writer, log, entry).unchecked) return undefined;
   const { id, text, refs, data } = entry;
-  return verdict(check, { id, actor: writer.actor, text, refs, data }, { id: threadId, reporter, log: log.map(shown) });
+  return verdict(check, { id, actor: writer.actor, text, refs, data }, { id: threadId, reporter, log: log.map((e) => shown(e, log)) });
 }
 
 export async function readThread(sql: Query, reader: Actor, id: string) {
@@ -57,32 +56,33 @@ export async function readThread(sql: Query, reader: Actor, id: string) {
 
 /** Threads with the first and last entry their reader can view, by the time of that last one, and whether there are more. */
 export async function listThreads(sql: Query, reader: Actor, filter: Filter) {
-  const canView = "(ask_us.matches(e.view, $1, $2::jsonb) OR e.actor->'identity' = $2::jsonb OR ($1 = 'reporter' AND e.release IS NOT NULL))";
+  const viewable = "(ask_us.matches(e.view, $1, $2::jsonb) OR e.actor->'identity' = $2::jsonb OR ($1 = 'reporter' AND e.release IS NOT NULL))";
   // As in heldNow.
-  const held = `SELECT e.id FROM ask_us.entries e WHERE e.thread = t.id AND e.gate->>'passed' = 'false' AND ${canView}
+  const held = `SELECT to_json(e) FROM ask_us.entries e WHERE e.thread = t.id AND e.gate->>'passed' = 'false' AND ${viewable}
     AND NOT EXISTS (SELECT 1 FROM ask_us.entries h WHERE h.thread = t.id AND h.n > e.n AND h.actor->>'type' = 'human support') ORDER BY e.n`;
   const rows = await sql.query(
     `SELECT t.id, t.reporter, now_.expected_actors, to_json(ARRAY(${held})) AS held, to_json(first_) AS first, to_json(last_) AS last
      FROM ask_us.threads t
      CROSS JOIN LATERAL (SELECT e.expected_actors FROM ask_us.entries e WHERE e.thread = t.id ORDER BY e.n DESC LIMIT 1) now_
-     CROSS JOIN LATERAL (SELECT e.* FROM ask_us.entries e WHERE e.thread = t.id AND ${canView} ORDER BY e.n LIMIT 1) first_
-     CROSS JOIN LATERAL (SELECT e.* FROM ask_us.entries e WHERE e.thread = t.id AND ${canView} ORDER BY e.n DESC LIMIT 1) last_
+     CROSS JOIN LATERAL (SELECT e.* FROM ask_us.entries e WHERE e.thread = t.id AND ${viewable} ORDER BY e.n LIMIT 1) first_
+     CROSS JOIN LATERAL (SELECT e.* FROM ask_us.entries e WHERE e.thread = t.id AND ${viewable} ORDER BY e.n DESC LIMIT 1) last_
      WHERE ($3::text IS NULL OR t.reporter_id = $3) AND (NOT $4::boolean OR ask_us.matches(now_.expected_actors, $1, $2::jsonb))
      ORDER BY last_.at ${filter.sortBy === "earliestLastLog" ? "ASC" : "DESC"}, t.id
      LIMIT $5`,
     [reader.type, JSON.stringify(reader.identity), reader.type === "reporter" ? reader.identity.id : (filter.reporter ?? null), filter.expectedActor === "me", filter.limit + 1],
   );
-  const Listed = Thread.extend({ expected_actors: z.array(Matcher), held: z.array(z.string()), first: Entry, last: Entry });
+  const Listed = Thread.extend({ expected_actors: z.array(Matcher), held: z.array(Entry), first: Entry, last: Entry });
   const threads = z.array(Listed).parse(rows.slice(0, filter.limit));
   const released = threads.flatMap((t) => [t.first, t.last]).flatMap((e) => e.release ?? []);
-  const releasedOnes = reader.type === "reporter" && released.length > 0 ? z.array(Entry).parse(await sql.query("SELECT * FROM ask_us.entries WHERE id = ANY($1)", [released])) : [];
+  const releasedOnes = released.length > 0 ? z.array(Entry).parse(await sql.query("SELECT * FROM ask_us.entries WHERE id = ANY($1)", [released])) : [];
+  const others = releasedOnes.filter(canView(reader));
   return {
     threads: threads.map(({ id, reporter, expected_actors, held, first, last }) => ({
       id,
       reporter,
       ...turn(expected_actors, held, reader),
-      first: sent(asReleased(first, releasedOnes), reader),
-      last: sent(asReleased(last, releasedOnes), reader),
+      first: sent(seenAs(first, reader, releasedOnes), reader, others),
+      last: sent(seenAs(last, reader, releasedOnes), reader, others),
     })),
     more: rows.length > filter.limit,
   };
@@ -108,6 +108,8 @@ function asReleased(entry: Entry, held: Entry[]): Entry {
   return released ? { ...released, at: entry.at } : entry;
 }
 
+const seenAs = (entry: Entry, reader: Actor, held: Entry[]) => (reader.type === "reporter" ? asReleased(entry, held) : entry);
+
 /** The log as someone is sent it. The reporter has what was released in place of its release. */
 function seenBy(reader: Actor, log: Entry[]): Entry[] {
   if (reader.type !== "reporter") return log.filter(canView(reader));
@@ -121,7 +123,7 @@ async function readLog(sql: Query, thread: string): Promise<Entry[]> {
 async function whole(sql: Query, reader: Actor, id: string) {
   const { reporter } = await reach(sql, reader, id);
   const log = await readLog(sql, id);
-  return { id, reporter, ...turn(log.at(-1)?.expected_actors ?? [], heldNow(log).filter(canView(reader)).map((e) => e.id), reader), log: seenBy(reader, log).map((e) => sent(e, reader)) };
+  return { id, reporter, ...turn(log.at(-1)?.expected_actors ?? [], heldNow(log).filter(canView(reader)), reader), log: seenBy(reader, log).map((e, _, seen) => sent(e, reader, seen)) };
 }
 
 const hashOf = (thread: string | undefined, entry: NewEntry) => createHash("sha256").update(JSON.stringify([thread ?? "new", entry])).digest("hex");
@@ -171,6 +173,7 @@ function decide(writer: Someone, log: Entry[], entry: NewEntry, checked?: Verdic
     hasRead(writer.actor, log, entry);
     const held = log.find((e) => e.id === entry.release && e.gate?.passed === false && canView(writer.actor)(e));
     if (!held || log.some((e) => e.release === entry.release)) throw new Failure("invalid", "`release` isn't a held entry in this thread, or it's released already.");
+    if (log.slice(log.indexOf(held) + 1).some((e) => e.release ?? e.gate?.passed)) throw new Failure("invalid", "The reporter was answered since this was held. Read the thread, and write your own if there is more to say.");
   }
   if (!view.some(isReporter)) return { view };
   hasRead(writer.actor, log, entry);
