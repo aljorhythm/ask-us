@@ -4,6 +4,8 @@ import { authorise, type Caller } from "./callers.ts";
 import type { Check } from "./check.ts";
 import { parseEntry } from "./entry.ts";
 import { Failure } from "./failure.ts";
+import { parseFilter } from "./filter.ts";
+import { description } from "./openapi.ts";
 import type { Sql } from "./sql.ts";
 import { addEntry, forget, listThreads, readThread, startThread, type Someone } from "./store.ts";
 
@@ -34,6 +36,8 @@ async function route(sql: Sql, request: Request, { check }: Options): Promise<Re
     await sql.query("SELECT 1");
     return answer(200, { ok: true });
   }
+
+  if (at === "GET /openapi.json") return answer(200, description);
 
   const caller = await authorise(sql, request.headers.get("authorization"));
   if (!caller) throw new Failure("unknown_caller", "These credentials aren't known. Send a key, or a username and password.");
@@ -69,19 +73,6 @@ function identity(caller: Caller, header: string | null): Someone {
 function onlyReporter(someone: Someone): Someone {
   if (someone.actor.type !== "reporter") throw new Failure("not_allowed", "Only the app can do this, for a reporter.");
   return someone;
-}
-
-const Filter = z.strictObject({
-  expectedActor: z.literal("me").optional(),
-  reporter: z.string().optional(),
-  limit: z.coerce.number().int().min(1).max(100).default(100),
-  sortBy: z.enum(["earliestLastLog", "latestLastLog"]).default("earliestLastLog"),
-});
-
-function parseFilter(params: URLSearchParams) {
-  const parsed = Filter.safeParse(Object.fromEntries(params));
-  if (!parsed.success) throw new Failure("invalid", "Use expectedActor=me, reporter, limit (1 to 100) and sortBy (earliestLastLog or latestLastLog).");
-  return parsed.data;
 }
 
 async function json(request: Request): Promise<unknown> {

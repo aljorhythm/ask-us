@@ -779,7 +779,7 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
     GET    /threads/:id       one of theirs                   any          200 { thread: Thread }
     DELETE /reporter          the app's own code only         -            204, and nothing in it
     GET    /health            anyone, with no credentials                  200 { ok: true }
-    GET    /openapi.json      anyone, with no credentials                  200, the description (not built)
+    GET    /openapi.json      anyone, with no credentials                  200, the description
 
 `Thread`, `Listed` and `Entry` are the types in [The interface](#the-interface). A `-` is refused as `not_allowed`.
 

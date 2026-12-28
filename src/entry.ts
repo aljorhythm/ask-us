@@ -7,30 +7,30 @@ export const Matcher = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("reporter") }),
   z.strictObject({ type: z.enum(["agent support", "human support"]), identity: Identity.exactOptional() }),
 ]);
-const Ref = z.strictObject({ kind: z.string(), ref: z.string() });
+export const Ref = z.strictObject({ kind: z.string(), ref: z.string() });
 
 // Postgres refuses both in jsonb. JSON.stringify escapes them, unlike the same six characters typed out, whose backslash is doubled.
 const unkeepable = /(?<!\\)(?:\\\\)*\\u(?:0000|d[89a-f])/;
 
+const longestText = 4000;
+const mostBeside = 4096; // bytes of refs and data together
+
 /** What a caller sends to add an entry. */
-const NewEntry = z
+export const NewEntry = z
   .strictObject({
-    id: z.uuid(),
-    after: z.uuid().optional(),
-    view: z.array(Matcher).min(1).optional(),
-    text: z.string().min(1).optional(),
-    refs: z.array(Ref).optional(),
-    data: z.record(z.string(), z.unknown()).optional(),
-    release: z.uuid().optional(),
-    expectedActors: z.array(Matcher).max(0, "it can only be empty, for nobody. Otherwise leave it out, and it's worked out").optional(),
+    id: z.uuid().describe("Made up by the caller, once for each entry. Send the same one on a retry."),
+    after: z.uuid().optional().describe("The last entry you read. Support needs it to answer the reporter, to release, and to say nobody is expected. If something was added since, it's refused as newer_entry."),
+    view: z.array(Matcher).min(1).optional().describe('For support: who can view it. Left out, support only. To answer the reporter: [{"type":"reporter"},{"type":"agent support"},{"type":"human support"}].'),
+    text: z.string().min(1).optional().describe(`At most ${String(longestText)} characters.`),
+    refs: z.array(Ref).optional().describe("What it's about, as references into the app. At most 4 KB, together with data."),
+    data: z.record(z.string(), z.unknown()).optional().describe("Anything else, kept as it is."),
+    release: z.uuid().optional().describe("For a human who may answer: the held entry to let the reporter view, as it is. Goes with id and after, and nothing else."),
+    expectedActors: z.array(Matcher).max(0, "it can only be empty, for nobody. Otherwise leave it out, and it's worked out").optional().describe("For support that may answer: only ever [], to say that nobody is expected. Needs after."),
   })
   .refine((e) => [e.text, e.refs, e.data, e.release, e.expectedActors].some((given) => given !== undefined), "send at least one of text, refs, data, release and an empty expectedActors")
   .refine((e) => !e.release || [e.text, e.refs, e.data, e.view, e.expectedActors].every((given) => given === undefined), "a release goes with id and after, and nothing else")
   .refine((e) => !unkeepable.test(JSON.stringify(e)), "there is a null or half a character in it, which can't be kept");
 export type NewEntry = z.infer<typeof NewEntry>;
-
-const longestText = 4000;
-const mostBeside = 4096; // bytes of refs and data together
 
 export function parseEntry(body: unknown): NewEntry {
   const parsed = NewEntry.safeParse(body);
@@ -41,7 +41,7 @@ export function parseEntry(body: unknown): NewEntry {
   return parsed.data;
 }
 
-const StoredActor = z.object({
+export const StoredActor = z.object({
   identity: Identity,
   type: z.enum(["reporter", "agent support", "human support"]),
   name: z.string().exactOptional(),
