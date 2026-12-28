@@ -28,7 +28,7 @@ const Described = z.looseObject({ openapi: z.string(), paths: z.record(z.string(
 test("anyone can read the description, and it has every call", async () => {
   const described = Described.parse(await call({}, "/openapi.json"));
   expect(Object.entries(described.paths).flatMap(([path, calls]) => Object.keys(calls).map((method) => `${method} ${path}`)).sort()).toEqual([
-    "delete /reporter", "get /health", "get /openapi.json", "get /threads", "get /threads/{id}", "post /threads", "post /threads/{id}/log",
+    "delete /reporter", "get /", "get /health", "get /openapi.json", "get /threads", "get /threads/{id}", "post /threads", "post /threads/{id}/log",
   ]);
 });
 

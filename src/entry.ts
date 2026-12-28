@@ -12,16 +12,18 @@ export const Ref = z.strictObject({ kind: z.string(), ref: z.string() });
 // Postgres refuses both in jsonb. JSON.stringify escapes them, unlike the same six characters typed out, whose backslash is doubled.
 const unkeepable = /(?<!\\)(?:\\\\)*\\u(?:0000|d[89a-f])/;
 
+const keepable = (entry: object) => !unkeepable.test(JSON.stringify(entry));
+
 const longestText = 4000;
 const mostBeside = 4096; // bytes of refs and data together
 
 /** What a caller sends to add an entry. */
 export const NewEntry = z
   .strictObject({
-    id: z.uuid().describe("Made up by the caller, once for each entry. Send the same one on a retry."),
+    id: z.uuid({ error: "make up a new UUID for each message" }).describe("Made up by the caller, once for each entry. Send the same one on a retry."),
     after: z.uuid().optional().describe("The last entry you read. Support needs it to answer the reporter, to release, and to say nobody is expected. If something was added since, it's refused as newer_entry."),
     view: z.array(Matcher).min(1).optional().describe('For support: who can view it. Left out, support only. To answer the reporter: [{"type":"reporter"},{"type":"agent support"},{"type":"human support"}].'),
-    text: z.string().min(1).optional().describe(`At most ${String(longestText)} characters.`),
+    text: z.string().refine((t) => t.trim() !== "", "it's blank").optional().describe(`At most ${String(longestText)} characters.`),
     refs: z.array(Ref).optional().describe("What it's about, as references into the app. At most 4 KB, together with data."),
     data: z.record(z.string(), z.unknown()).optional().describe("Anything else, kept as it is."),
     release: z.uuid().optional().describe("For a human who may answer: the held entry to let the reporter view, as it is. Goes with id and after, and nothing else."),
@@ -29,11 +31,16 @@ export const NewEntry = z
   })
   .refine((e) => [e.text, e.refs, e.data, e.release, e.expectedActors].some((given) => given !== undefined), "send at least one of text, refs, data, release and an empty expectedActors")
   .refine((e) => !e.release || [e.text, e.refs, e.data, e.view, e.expectedActors].every((given) => given === undefined), "a release goes with id and after, and nothing else")
-  .refine((e) => !unkeepable.test(JSON.stringify(e)), "there is a null or half a character in it, which can't be kept");
+  .refine(keepable, "there is a null or half a character in it, which can't be kept");
 export type NewEntry = z.infer<typeof NewEntry>;
 
-export function parseEntry(body: unknown): NewEntry {
-  const parsed = NewEntry.safeParse(body);
+/** What a reporter can send. They have no say in who views it, or whose turn it is. */
+export const ReportersEntry = z.strictObject({ id: NewEntry.shape.id, text: NewEntry.shape.text, refs: NewEntry.shape.refs, data: NewEntry.shape.data })
+  .refine((e) => [e.text, e.refs, e.data].some((given) => given !== undefined), "Say something: send text, or refs or data.")
+  .refine(keepable, "there is a null or half a character in it, which can't be kept");
+
+export function parseEntry(body: unknown, writer: Actor): NewEntry {
+  const parsed = (writer.type === "reporter" ? ReportersEntry : NewEntry).safeParse(body);
   if (!parsed.success) throw new Failure("invalid", parsed.error.issues.map((i) => [i.path.join("."), i.message].filter(Boolean).join(": ")).join(". "));
   const { text = "", refs, data } = parsed.data;
   if (text.length > longestText) throw new Failure("too_long", `The text is ${String(text.length)} characters, and the most is ${String(longestText)}. Shorten it.`);
@@ -85,7 +92,7 @@ export function sent(entry: Entry, to: Actor): ReturnType<typeof forReporter> | 
   return to.type === "reporter" ? forReporter(entry) : shown(entry);
 }
 
-/** Who is expected, as someone is told it. A reporter learns only whether it's them. */
-export function expected(actors: Match[], to: Actor): Match[] {
-  return to.type === "reporter" ? actors.filter((m) => m.type === "reporter") : actors;
+/** Whose turn it is, as someone is told it. A reporter learns only whether there is an answer they haven't written back to. */
+export function turn(actors: Match[], to: Actor): { expectedActors: Match[] } | { news: boolean } {
+  return to.type === "reporter" ? { news: actors.some((m) => m.type === "reporter") } : { expectedActors: actors };
 }

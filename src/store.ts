@@ -3,7 +3,7 @@ import { z } from "zod";
 import { covers, matchesAny, sameIdentity, type Actor, type Match } from "./actor.ts";
 import { support } from "./callers.ts";
 import { verdict, type Check, type Verdict } from "./check.ts";
-import { Entry, expected, Matcher, sent, shown, Thread, type NewEntry } from "./entry.ts";
+import { Entry, Matcher, sent, shown, Thread, turn, type NewEntry } from "./entry.ts";
 import { Failure } from "./failure.ts";
 import type { Filter } from "./filter.ts";
 import { expectedAfter } from "./expected.ts";
@@ -76,7 +76,7 @@ export async function listThreads(sql: Query, reader: Actor, filter: Filter) {
   return threads.map(({ id, reporter, expected_actors, first, last }) => ({
     id,
     reporter,
-    expectedActors: expected(expected_actors, reader),
+    ...turn(expected_actors, reader),
     first: sent(asReleased(first, held), reader),
     last: sent(asReleased(last, held), reader),
   }));
@@ -115,7 +115,7 @@ async function readLog(sql: Query, thread: string): Promise<Entry[]> {
 async function whole(sql: Query, reader: Actor, id: string) {
   const { reporter } = await reach(sql, reader, id);
   const log = await readLog(sql, id);
-  return { id, reporter, expectedActors: expected(log.at(-1)?.expected_actors ?? [], reader), log: seenBy(reader, log).map((e) => sent(e, reader)) };
+  return { id, reporter, ...turn(log.at(-1)?.expected_actors ?? [], reader), log: seenBy(reader, log).map((e) => sent(e, reader)) };
 }
 
 const hashOf = (thread: string | undefined, entry: NewEntry) => createHash("sha256").update(JSON.stringify([thread ?? "new", entry])).digest("hex");
