@@ -28,8 +28,8 @@ flowchart LR
 [How it differs from what else there is](product.md#what-makes-it-different).
 
 **Status:** the first loop works, over HTTP: an app sends what someone said, support finds it and answers, and the answer
-comes back. Every answer from an agent waits for a human. There is no package to install yet;
-[development.md](development.md#trying-it) says how to try it.
+comes back. An answer from an agent goes through the app's own check, and waits for a human if it doesn't pass. There is no
+package to install yet; [development.md](development.md#trying-it) says how to try it.
 
 - [product.md](product.md): what it's like, what agents and people can count on, and the first version.
 - [docs/design.md](docs/design.md): how it works.

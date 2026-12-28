@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { authorise, type Caller } from "./callers.ts";
+import type { Check } from "./check.ts";
 import { parseEntry } from "./entry.ts";
 import { Failure } from "./failure.ts";
 import type { Sql } from "./sql.ts";
@@ -10,11 +11,14 @@ const largestBody = 64 * 1024;
 const answer = (status: number, body: unknown) => Response.json(body, { status });
 const failed = (failure: Failure) => answer(failure.status, { error: { code: failure.code, message: failure.message } });
 
+/** `check` decides which answers from an agent need a human. Without it, they all do. */
+export type Options = { check?: Check };
+
 /** The whole API: a web-standard Request in, a Response out. */
-export function handler(sql: Sql): (request: Request) => Promise<Response> {
+export function handler(sql: Sql, options: Options = {}): (request: Request) => Promise<Response> {
   return async (request) => {
     try {
-      return await route(sql, request);
+      return await route(sql, request, options);
     } catch (error) {
       if (error instanceof Failure) return failed(error);
       // Its name and where, and not its message: that can hold what someone wrote.
@@ -24,7 +28,7 @@ export function handler(sql: Sql): (request: Request) => Promise<Response> {
   };
 }
 
-async function route(sql: Sql, request: Request): Promise<Response> {
+async function route(sql: Sql, request: Request, { check }: Options): Promise<Response> {
   const url = new URL(request.url);
   const at = `${request.method} ${url.pathname}`;
   if (at === "GET /health") {
@@ -45,7 +49,7 @@ async function route(sql: Sql, request: Request): Promise<Response> {
   const [, id = "", log] = /^\/threads\/([^/]+)(\/log)?$/.exec(url.pathname) ?? [];
   if (z.uuid().safeParse(id).success) {
     if (request.method === "GET" && !log) return answer(200, { thread: await readThread(sql, someone.actor, id) });
-    if (request.method === "POST" && log) return answer(201, { entry: await addEntry(sql, someone, id, parseEntry(await json(request))) });
+    if (request.method === "POST" && log) return answer(201, { entry: await addEntry(sql, someone, id, parseEntry(await json(request)), check) });
   }
   throw new Failure("not_found", "There is nothing here.");
 }

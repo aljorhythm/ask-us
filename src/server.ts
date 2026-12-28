@@ -1,20 +1,20 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { Readable } from "node:stream";
 import pg from "pg";
-import { handler } from "./http.ts";
+import { handler, type Options } from "./http.ts";
 import { migrate } from "./migrate.ts";
 import { poolSql, type Sql } from "./sql.ts";
 
 /** A copy of ask-us, on its own Postgres database. */
-export function createAskUs({ database }: { database: string }) {
+export function createAskUs({ database, ...options }: { database: string } & Options) {
   const sql = poolSql(new pg.Pool({ connectionString: database }));
-  return { listen: (port: number) => serve(sql, port) };
+  return { listen: (port: number) => serve(sql, port, options) };
 }
 
 /** Brings the tables up to date, then answers. Resolves once it's listening. */
-export async function serve(sql: Sql, port: number): Promise<{ port: number; close: () => Promise<void> }> {
+export async function serve(sql: Sql, port: number, options: Options = {}): Promise<{ port: number; close: () => Promise<void> }> {
   await migrate(sql);
-  const handle = handler(sql);
+  const handle = handler(sql, options);
   const server = createServer((incoming, outgoing) => {
     const request = toRequest(incoming);
     if (!request) {
