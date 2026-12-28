@@ -53,7 +53,7 @@ describe("the app's address says how to use it", () => {
 test("ask-us's own address says how support uses it", async () => {
   const guide = await ask({}, "GET", "/");
   const text = await guide.text();
-  for (const part of ["GET /threads?expectedActor=me", "POST /threads/{id}/log", "/openapi.json"]) expect(text).toContain(part);
+  for (const part of ["GET /threads?expectedActor=me", "\"held\"", "gate.why", "POST /threads/{id}/log", "/openapi.json"]) expect(text).toContain(part);
 });
 
 test("a thread that isn't there gets one answer, whatever was asked for", async () => {

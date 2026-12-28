@@ -58,8 +58,11 @@ export async function readThread(sql: Query, reader: Actor, id: string) {
 /** Threads with the first and last entry their reader can view, by the time of that last one, and whether there are more. */
 export async function listThreads(sql: Query, reader: Actor, filter: Filter) {
   const canView = "(ask_us.matches(e.view, $1, $2::jsonb) OR e.actor->'identity' = $2::jsonb OR ($1 = 'reporter' AND e.release IS NOT NULL))";
+  // As in heldNow.
+  const held = `SELECT e.id FROM ask_us.entries e WHERE e.thread = t.id AND e.gate->>'passed' = 'false' AND ${canView}
+    AND NOT EXISTS (SELECT 1 FROM ask_us.entries h WHERE h.thread = t.id AND h.n > e.n AND h.actor->>'type' = 'human support') ORDER BY e.n`;
   const rows = await sql.query(
-    `SELECT t.id, t.reporter, now_.expected_actors, to_json(first_) AS first, to_json(last_) AS last
+    `SELECT t.id, t.reporter, now_.expected_actors, to_json(ARRAY(${held})) AS held, to_json(first_) AS first, to_json(last_) AS last
      FROM ask_us.threads t
      CROSS JOIN LATERAL (SELECT e.expected_actors FROM ask_us.entries e WHERE e.thread = t.id ORDER BY e.n DESC LIMIT 1) now_
      CROSS JOIN LATERAL (SELECT e.* FROM ask_us.entries e WHERE e.thread = t.id AND ${canView} ORDER BY e.n LIMIT 1) first_
@@ -69,17 +72,17 @@ export async function listThreads(sql: Query, reader: Actor, filter: Filter) {
      LIMIT $5`,
     [reader.type, JSON.stringify(reader.identity), reader.type === "reporter" ? reader.identity.id : (filter.reporter ?? null), filter.expectedActor === "me", filter.limit + 1],
   );
-  const Listed = Thread.extend({ expected_actors: z.array(Matcher), first: Entry, last: Entry });
+  const Listed = Thread.extend({ expected_actors: z.array(Matcher), held: z.array(z.string()), first: Entry, last: Entry });
   const threads = z.array(Listed).parse(rows.slice(0, filter.limit));
   const released = threads.flatMap((t) => [t.first, t.last]).flatMap((e) => e.release ?? []);
-  const held = reader.type === "reporter" && released.length > 0 ? z.array(Entry).parse(await sql.query("SELECT * FROM ask_us.entries WHERE id = ANY($1)", [released])) : [];
+  const releasedOnes = reader.type === "reporter" && released.length > 0 ? z.array(Entry).parse(await sql.query("SELECT * FROM ask_us.entries WHERE id = ANY($1)", [released])) : [];
   return {
-    threads: threads.map(({ id, reporter, expected_actors, first, last }) => ({
+    threads: threads.map(({ id, reporter, expected_actors, held, first, last }) => ({
       id,
       reporter,
-      ...turn(expected_actors, reader),
-      first: sent(asReleased(first, held), reader),
-      last: sent(asReleased(last, held), reader),
+      ...turn(expected_actors, held, reader),
+      first: sent(asReleased(first, releasedOnes), reader),
+      last: sent(asReleased(last, releasedOnes), reader),
     })),
     more: rows.length > filter.limit,
   };
@@ -118,7 +121,7 @@ async function readLog(sql: Query, thread: string): Promise<Entry[]> {
 async function whole(sql: Query, reader: Actor, id: string) {
   const { reporter } = await reach(sql, reader, id);
   const log = await readLog(sql, id);
-  return { id, reporter, ...turn(log.at(-1)?.expected_actors ?? [], reader), log: seenBy(reader, log).map((e) => sent(e, reader)) };
+  return { id, reporter, ...turn(log.at(-1)?.expected_actors ?? [], heldNow(log).filter(canView(reader)).map((e) => e.id), reader), log: seenBy(reader, log).map((e) => sent(e, reader)) };
 }
 
 const hashOf = (thread: string | undefined, entry: NewEntry) => createHash("sha256").update(JSON.stringify([thread ?? "new", entry])).digest("hex");
@@ -190,11 +193,9 @@ function hasRead(writer: Actor, log: Entry[], entry: NewEntry): void {
   if (seen.at(-1)?.id !== entry.after) throw new Failure("newer_entry", "Something was added since that entry. Read the thread, then write.");
 }
 
-/** Whether an answer is held, and no human on support has written since. */
-function waitsForHuman(log: Entry[]): boolean {
-  const held = log.findLastIndex((e) => e.gate?.passed === false);
-  return held >= 0 && !log.slice(held + 1).some((e) => e.actor.type === "human support");
-}
+/** The answers held since a human on support last wrote. */
+const heldNow = (log: Entry[]) => log.slice(log.findLastIndex((e) => e.actor.type === "human support") + 1).filter((e) => e.gate?.passed === false);
+const waitsForHuman = (log: Entry[]) => heldNow(log).length > 0;
 
 async function staffed(sql: Query): Promise<{ agents: boolean; humans: boolean }> {
   const types = z.array(z.object({ type: z.string() })).parse(await sql.query("SELECT DISTINCT type FROM ask_us.callers")).map((row) => row.type);

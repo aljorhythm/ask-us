@@ -34,6 +34,7 @@ Sign in on every call but this one: an agent with its key (Bearer), a human with
 
 What waits for you, the longest wait first
   GET /threads?expectedActor=me
+  "held" lists the answers in a thread that wait for a human to let through, whatever was written after them.
 
 Read one, with everything you may view
   GET /threads/{id}
@@ -46,7 +47,8 @@ Answer the reporter. "after" is the id of the last entry you read
   POST /threads/{id}/log
   {"id": "<a new UUID>", "after": "<entry id>", "text": "Our bug, sorry.",
    "view": [{"type": "reporter"}, {"type": "agent support"}, {"type": "human support"}]}
-  If the entry comes back with gate.passed false, it's held: the reporter can't view it until a human lets it through.
+  From an agent, it's checked first, by rules of the app's own. If the entry comes back with gate.passed false, it's held:
+  the reporter can't view it until a human lets it through. gate.why says why.
 
 Humans who may answer: let a held answer through as it is
   POST /threads/{id}/log

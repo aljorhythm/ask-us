@@ -95,7 +95,7 @@ export function sent(entry: Entry, to: Actor): ReturnType<typeof forReporter> | 
   return to.type === "reporter" ? forReporter(entry) : shown(entry);
 }
 
-/** Whose turn it is, as someone is told it. A reporter learns only whether there is an answer they haven't written back to. */
-export function turn(actors: Match[], to: Actor): { expectedActors: Match[] } | { news: boolean } {
-  return to.type === "reporter" ? { news: actors.some((m) => m.type === "reporter") } : { expectedActors: actors };
+/** Whose turn it is, as someone is told it, and what is held. A reporter learns only whether there is an answer they haven't written back to. */
+export function turn(actors: Match[], held: string[], to: Actor): { expectedActors: Match[]; held: string[] } | { news: boolean } {
+  return to.type === "reporter" ? { news: actors.some((m) => m.type === "reporter") } : { expectedActors: actors, held };
 }
