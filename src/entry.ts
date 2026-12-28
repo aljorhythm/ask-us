@@ -78,24 +78,37 @@ export const Thread = z.object({ id: z.string(), reporter: StoredActor });
 export type Thread = z.infer<typeof Thread>;
 
 /** An entry with everything in it, as support is sent it and the app's check is given it. */
-export type Shown = Pick<Entry, "id" | "at" | "actor" | "view"> & { expectedActors: Match[]; gate?: { passed: boolean; why?: string | undefined }; release?: string } & ForReporter;
+export type Shown = Pick<Entry, "id" | "at" | "actor" | "view"> & { expectedActors: Match[]; gate?: { passed: boolean; why?: string | undefined }; release?: string; releasedAt?: Date; released?: Pick<Entry, "actor"> & ForReporter } & ForReporter;
 type ForReporter = { text?: string; refs?: z.infer<typeof Ref>[]; data?: Record<string, unknown> };
 
-export function shown(entry: Entry): Shown {
+/** `others` are those its reader can view, to say what a release let out, and that a held one was released. */
+export function shown(entry: Entry, others: Entry[]): Shown {
   const { gate, release } = entry;
-  return { ...forReporter(entry), view: entry.view, expectedActors: entry.expected_actors, ...(gate && { gate }), ...(release !== null && { release }) };
+  const out = others.find((e) => e.id === release);
+  const by = others.find((e) => e.release === entry.id);
+  return {
+    ...forReporter(entry),
+    view: entry.view,
+    expectedActors: entry.expected_actors,
+    ...(gate && { gate }),
+    ...(by && { releasedAt: by.at }),
+    ...(release !== null && { release }),
+    ...(out && { released: { actor: out.actor, ...said(out) } }),
+  };
 }
 
-function forReporter({ id, at, actor, text, refs, data }: Entry) {
-  return { id, at, actor, ...(text !== null && { text }), ...(refs && { refs }), ...(data && { data }) };
+const said = ({ text, refs, data }: Entry): ForReporter => ({ ...(text !== null && { text }), ...(refs && { refs }), ...(data && { data }) });
+
+function forReporter(entry: Entry) {
+  return { id: entry.id, at: entry.at, actor: entry.actor, ...said(entry) };
 }
 
 /** An entry as someone is sent it. A reporter isn't told who else can view it, who is expected, or that there is a gate. */
-export function sent(entry: Entry, to: Actor): ReturnType<typeof forReporter> | Shown {
-  return to.type === "reporter" ? forReporter(entry) : shown(entry);
+export function sent(entry: Entry, to: Actor, others: Entry[]): ReturnType<typeof forReporter> | Shown {
+  return to.type === "reporter" ? forReporter(entry) : shown(entry, others);
 }
 
 /** Whose turn it is, as someone is told it, and what is held. A reporter learns only whether there is an answer they haven't written back to. */
-export function turn(actors: Match[], held: string[], to: Actor): { expectedActors: Match[]; held: string[] } | { news: boolean } {
-  return to.type === "reporter" ? { news: actors.some((m) => m.type === "reporter") } : { expectedActors: actors, held };
+export function turn(actors: Match[], held: Entry[], to: Actor): { expectedActors: Match[]; held: Shown[] } | { news: boolean } {
+  return to.type === "reporter" ? { news: actors.some((m) => m.type === "reporter") } : { expectedActors: actors, held: held.map((e) => shown(e, [])) };
 }
