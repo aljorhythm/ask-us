@@ -17,10 +17,10 @@ const trainee = await more("agent", "trainee");
 await more("human", "sam", "--shows", "support,reporter");
 await more("human", "kim");
 
-const promise = /\d|\$|(mon|tues|wednes|thurs|fri|satur|sun)day|tomorrow|week|month/i;
+const promise = /[$€£] ?\d|\btomorrow\b|\bnext (?:week|month)\b|\b(?:by|on|before|until|within|in) (?:\d|(?:an?|two|three|a few) (?:hour|day|week|month)|(?:mon|tues|wednes|thurs|fri|satur|sun)day)/i;
 const first = Number(process.env.PORT ?? 3000);
 const ask = await serve(sql, first, {
-  check: (answer) => Promise.resolve(promise.test(answer.text ?? "") ? { passed: false, why: "names a day, a time or a price" } : { passed: true }),
+  check: (answer) => Promise.resolve(promise.test(answer.text ?? "") ? { passed: false, why: "seems to promise a day, a time or a price" } : { passed: true }),
 });
 
 /** Whoever signs in with a username and the password is that person. */
@@ -55,7 +55,7 @@ ask-us is at ${at.ask}.
 
     curl -u sam:${password} '${at.ask}/threads?expectedActor=me'
 
-An answer from helper is held if it names a day, a time or a price, and goes out otherwise.
+An answer from helper is held if it seems to promise a day, a time or a price ("by Friday", "in 2 days", "$5"), and goes out otherwise.
 
 ## As the app itself
 

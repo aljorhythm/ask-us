@@ -89,15 +89,15 @@ The types the API speaks:
       data?: Record<string, unknown>;     // anything else, such as { label: "broken" }
     };
 
-    type Thread  = { id: string; reporter: Actor; expectedActors: Match[]; log: Entry[] };
-    type Listed  = { id: string; reporter: Actor; expectedActors: Match[]; first: Entry; last: Entry };
+    type Thread  = { id: string; reporter: Actor; expectedActors: Match[]; held: string[]; log: Entry[] };
+    type Listed  = { id: string; reporter: Actor; expectedActors: Match[]; held: string[]; first: Entry; last: Entry };
 
     type Result<T> =
       | { ok: true;  value: T }
       | { ok: false; code: string; message: string; retryAt?: Date };      // the API's codes, or "unreachable"
 
-- **It gives back what a reporter is sent,** which is less than these types: no `view`, `gate`, `release` or who is expected, and
-  `news` on each thread.
+- **It gives back what a reporter is sent,** which is less than these types: no `view`, `gate`, `release`, `held` or who is expected,
+  and `news` on each thread.
 - **The app can't make a call without saying who it's for,** so it's harder to mix two people up.
 - **Every call of the client answers with a `Result`,** and never throws.
 
@@ -477,7 +477,12 @@ is asked only if they pass, and can hold but never undo a hold:
       return why ? { passed: false, why } : askReviewer(entry, thread);
     }
 
-No check catches everything, so an app starts strict. The releases in the log show what can be loosened.
+No check catches everything, so an app starts strict. That has a cost: a rule that holds any mention of a day also holds
+"a skipped day makes the chart draw nothing", and the reporter waits for a human over nothing. The releases in the log show
+what can be loosened.
+
+**Support finds what's held by `held`,** on each thread in a list and when read: the ids of the answers held since a human on
+support last wrote. An agent's note after a held answer would otherwise hide it, since a list has only the first and last entry.
 
 ## Who is expected next
 

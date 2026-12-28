@@ -4,6 +4,7 @@ import { statuses } from "./failure.ts";
 import { Filter } from "./filter.ts";
 
 const Expected = z.array(Matcher).describe("Who is expected to write next. Empty: nobody. Not sent to a reporter.");
+const Held = z.array(z.uuid()).optional().describe("Answers that are held, and wait for a human: none of support's humans has written since. Not sent to a reporter.");
 const News = z.boolean().optional().describe("For a reporter only: whether there is an answer they haven't written back to.");
 
 const EntryOut = z.strictObject({
@@ -18,8 +19,8 @@ const EntryOut = z.strictObject({
   gate: z.strictObject({ passed: z.boolean(), why: z.string().optional() }).optional().describe("On an answer from support to the reporter. Not passed: it's held, only support can view it, and `why` says why. Not sent to a reporter."),
   release: z.uuid().optional().describe("The held entry this one let the reporter view. Not sent to a reporter, who gets the released entry in its place."),
 });
-const Whole = z.strictObject({ id: z.uuid(), reporter: StoredActor.strict(), expectedActors: Expected.optional(), news: News, log: z.array(EntryOut).describe("Every entry the caller may view, in order.") });
-const Listed = z.strictObject({ id: z.uuid(), reporter: StoredActor.strict(), expectedActors: Expected.optional(), news: News, first: EntryOut, last: EntryOut });
+const Whole = z.strictObject({ id: z.uuid(), reporter: StoredActor.strict(), expectedActors: Expected.optional(), held: Held, news: News, log: z.array(EntryOut).describe("Every entry the caller may view, in order.") });
+const Listed = z.strictObject({ id: z.uuid(), reporter: StoredActor.strict(), expectedActors: Expected.optional(), held: Held, news: News, first: EntryOut, last: EntryOut });
 
 export const ThreadOut = z.strictObject({ thread: Whole });
 export const ThreadsOut = z.strictObject({ threads: z.array(Listed), more: z.boolean().describe("Whether there are more than these. Ask for up to 100, or sort the other way.") });

@@ -211,3 +211,36 @@ describe("releasing", () => {
     for (const more of [{ text: "Hi" }, { refs: [] }, { data: {} }, { view: toAll }, { expectedActors: [] }]) expect(refused(await write(sam, thread, { after: held.id, release: held.id, ...more }))).toEqual([400, "invalid"]);
   });
 });
+
+describe("held answers are shown to support, in a list and in the thread", () => {
+  const Held = z.object({ id: z.string(), held: z.array(z.string()).optional() });
+  const inList = async (who: Headers_, thread: string) => z.object({ threads: z.array(Held) }).parse((await call(who, "/threads?sortBy=latestLastLog")).body).threads.find((t) => t.id === thread)?.held;
+  const inThread = async (who: Headers_, thread: string) => z.object({ thread: Held }).parse((await call(who, `/threads/${thread}`)).body).thread.held;
+  const both = async (who: Headers_, thread: string) => [await inList(who, thread), await inThread(who, thread)];
+
+  test("each one, whatever an agent adds after it, until it's released", async () => {
+    const { thread, held } = await heldThread();
+    const second = await answer(helper, thread, held.id, "Or later.");
+    const note = Kept.parse((await write(helper, thread, { text: "Sam: is it Friday?" })).body).entry;
+    expect(await both(sam, thread)).toEqual([[held.id, second.id], [held.id, second.id]]);
+    expect(await both(mina, thread)).toEqual([undefined, undefined]);
+    await write(sam, thread, { after: note.id, release: held.id });
+    expect(await both(sam, thread)).toEqual([[], []]);
+  });
+
+  test("none once a human wrote, or when nothing was held", async () => {
+    const { thread } = await heldThread();
+    await write(sam, thread, { text: "Leave out the day." });
+    expect(await both(helper, thread)).toEqual([[], []]);
+    const { first, thread: other } = await started();
+    await answer(helper, other, first, "Click Export.");
+    expect(await both(sam, other)).toEqual([[], []]);
+  });
+
+  test("only to those who can view it", async () => {
+    const { first, thread } = await started();
+    const held = Kept.parse((await write(helper, thread, { after: first, text: "By Friday.", view: [{ type: "reporter" }, { type: "human support" }] })).body).entry;
+    expect(await both(sam, thread)).toEqual([[held.id], [held.id]]);
+    expect(await both(untrusted, thread)).toEqual([[], []]);
+  });
+});
