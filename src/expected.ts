@@ -14,7 +14,7 @@ type Written = {
 const isReporter = (m: Match) => m.type === "reporter";
 
 /** Who is expected after an entry (docs/design.md, "Who is expected next"). */
-export function nextAfter({ writer, view, held, before, staffed }: Written): Match[] {
+export function expectedAfter({ writer, view, held, before, staffed }: Written): Match[] {
   const agents: Match[] = [{ type: staffed.agents || !staffed.humans ? "agent support" : "human support" }];
   const humans: Match[] = [{ type: staffed.humans || !staffed.agents ? "human support" : "agent support" }];
   if (writer === "reporter") return agents;

@@ -21,8 +21,9 @@ const NewEntry = z
     text: z.string().min(1).optional(),
     refs: z.array(Ref).optional(),
     data: z.record(z.string(), z.unknown()).optional(),
+    expectedActors: z.array(Matcher).max(0, "it can only be empty, for nobody. Otherwise leave it out, and it's worked out").optional(),
   })
-  .refine((e) => e.text !== undefined || e.refs !== undefined || e.data !== undefined, "send at least one of text, refs and data")
+  .refine((e) => [e.text, e.refs, e.data, e.expectedActors].some((given) => given !== undefined), "send at least one of text, refs, data and an empty expectedActors")
   .refine((e) => !unkeepable.test(JSON.stringify(e)), "there is a null or half a character in it, which can't be kept");
 export type NewEntry = z.infer<typeof NewEntry>;
 
@@ -51,7 +52,7 @@ export const Entry = z.object({
   at: z.coerce.date(),
   actor: StoredActor,
   view: z.array(Matcher),
-  next: z.array(Matcher),
+  expected_actors: z.array(Matcher),
   gate: z.object({ passed: z.boolean(), why: z.string().optional() }).nullable(),
   text: z.string().nullable(),
   refs: z.array(Ref).nullable(),
@@ -64,13 +65,13 @@ export type Thread = z.infer<typeof Thread>;
 
 const without = (o: Record<string, unknown>) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null));
 
-/** An entry as someone is sent it. A reporter isn't told who else can view it, who is next, or that there is a gate. */
+/** An entry as someone is sent it. A reporter isn't told who else can view it, who is expected, or that there is a gate. */
 export function sent(entry: Entry, to: Actor): Record<string, unknown> {
-  const { view, next, gate, ...rest } = entry;
-  return without(to.type === "reporter" ? rest : { ...rest, view, next, gate });
+  const { view, expected_actors: expectedActors, gate, ...rest } = entry;
+  return without(to.type === "reporter" ? rest : { ...rest, view, expectedActors, gate });
 }
 
 /** Who is expected, as someone is told it. A reporter learns only whether it's them. */
-export function expected(next: Match[], to: Actor): Match[] {
-  return to.type === "reporter" ? next.filter((m) => m.type === "reporter") : next;
+export function expected(actors: Match[], to: Actor): Match[] {
+  return to.type === "reporter" ? actors.filter((m) => m.type === "reporter") : actors;
 }

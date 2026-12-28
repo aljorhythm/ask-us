@@ -9,9 +9,9 @@ import type { Sql } from "../src/sql.ts";
 
 const Who = z.object({ type: z.string() });
 const EntryOut = z.object({ id: z.string(), at: z.iso.datetime(), actor: z.looseObject({ type: z.string(), name: z.string().optional() }), text: z.string().optional() }).loose();
-const ThreadOut = z.object({ id: z.string(), expectedNextActors: z.array(Who), log: z.array(EntryOut) });
+const ThreadOut = z.object({ id: z.string(), expectedActors: z.array(Who), log: z.array(EntryOut) });
 const OneThread = z.object({ thread: ThreadOut });
-const Threads = z.object({ threads: z.array(z.object({ id: z.string(), expectedNextActors: z.array(Who), first: EntryOut, last: EntryOut })) });
+const Threads = z.object({ threads: z.array(z.object({ id: z.string(), expectedActors: z.array(Who), first: EntryOut, last: EntryOut })) });
 const OneEntry = z.object({ entry: EntryOut });
 const Failure = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
@@ -129,11 +129,11 @@ describe("what support writes", () => {
     expect((await read(as(reporter), thread)).log).toHaveLength(1);
   });
 
-  test("an agent's answer is held, and a human is next", async () => {
+  test("an agent's answer is held, and a human is expected", async () => {
     const { reporter, first, thread } = await started();
     const held = await write({ authorization: helper }, thread, { after: first, view: toAll, text: "Fixed by Friday." });
     expect(held.status).toBe(201);
-    expect(OneEntry.parse(held.body).entry).toMatchObject({ gate: { passed: false }, view: [{ type: "agent support" }, { type: "human support" }], next: [{ type: "human support" }] });
+    expect(OneEntry.parse(held.body).entry).toMatchObject({ gate: { passed: false }, view: [{ type: "agent support" }, { type: "human support" }], expectedActors: [{ type: "human support" }] });
     expect((await read(as(reporter), thread)).log).toHaveLength(1);
     expect(await waiting(as(reporter))).toEqual([]);
     expect(await waiting({ authorization: sam })).toContain(thread);

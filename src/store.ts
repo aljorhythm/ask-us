@@ -4,7 +4,7 @@ import { covers, matchesAny, sameIdentity, type Actor, type Match } from "./acto
 import { support } from "./callers.ts";
 import { Entry, expected, Matcher, sent, Thread, type NewEntry } from "./entry.ts";
 import { Failure } from "./failure.ts";
-import { nextAfter } from "./next.ts";
+import { expectedAfter } from "./expected.ts";
 import type { Query, Sql } from "./sql.ts";
 
 const everyone: Match[] = [{ type: "reporter" }, ...support];
@@ -46,21 +46,21 @@ export type Filter = { expectedActor?: "me" | undefined; reporter?: string | und
 export async function listThreads(sql: Query, reader: Actor, filter: Filter) {
   const canView = "(ask_us.matches(e.view, $1, $2::jsonb) OR e.actor->'identity' = $2::jsonb)";
   const rows = await sql.query(
-    `SELECT t.id, t.reporter, now_.next, to_json(first_) AS first, to_json(last_) AS last
+    `SELECT t.id, t.reporter, now_.expected_actors, to_json(first_) AS first, to_json(last_) AS last
      FROM ask_us.threads t
-     CROSS JOIN LATERAL (SELECT e.next FROM ask_us.entries e WHERE e.thread = t.id ORDER BY e.n DESC LIMIT 1) now_
+     CROSS JOIN LATERAL (SELECT e.expected_actors FROM ask_us.entries e WHERE e.thread = t.id ORDER BY e.n DESC LIMIT 1) now_
      CROSS JOIN LATERAL (SELECT e.* FROM ask_us.entries e WHERE e.thread = t.id AND ${canView} ORDER BY e.n LIMIT 1) first_
      CROSS JOIN LATERAL (SELECT e.* FROM ask_us.entries e WHERE e.thread = t.id AND ${canView} ORDER BY e.n DESC LIMIT 1) last_
-     WHERE ($3::text IS NULL OR t.reporter_id = $3) AND (NOT $4::boolean OR ask_us.matches(now_.next, $1, $2::jsonb))
+     WHERE ($3::text IS NULL OR t.reporter_id = $3) AND (NOT $4::boolean OR ask_us.matches(now_.expected_actors, $1, $2::jsonb))
      ORDER BY last_.at ${filter.sortBy === "earliestLastLog" ? "ASC" : "DESC"}, t.id
      LIMIT $5`,
     [reader.type, JSON.stringify(reader.identity), reader.type === "reporter" ? reader.identity.id : (filter.reporter ?? null), filter.expectedActor === "me", filter.limit],
   );
-  const Listed = Thread.extend({ next: z.array(Matcher), first: Entry, last: Entry });
-  return z.array(Listed).parse(rows).map(({ id, reporter, next, first, last }) => ({
+  const Listed = Thread.extend({ expected_actors: z.array(Matcher), first: Entry, last: Entry });
+  return z.array(Listed).parse(rows).map(({ id, reporter, expected_actors, first, last }) => ({
     id,
     reporter,
-    expectedNextActors: expected(next, reader),
+    expectedActors: expected(expected_actors, reader),
     first: sent(first, reader),
     last: sent(last, reader),
   }));
@@ -87,7 +87,7 @@ async function readLog(sql: Query, thread: string): Promise<Entry[]> {
 async function whole(sql: Query, reader: Actor, id: string) {
   const { reporter } = await reach(sql, reader, id);
   const log = await readLog(sql, id);
-  return { id, reporter, expectedNextActors: expected(log.at(-1)?.next ?? [], reader), log: log.filter(canView(reader)).map((e) => sent(e, reader)) };
+  return { id, reporter, expectedActors: expected(log.at(-1)?.expected_actors ?? [], reader), log: log.filter(canView(reader)).map((e) => sent(e, reader)) };
 }
 
 const hashOf = (thread: string | undefined, entry: NewEntry) => createHash("sha256").update(JSON.stringify([thread ?? "new", entry])).digest("hex");
@@ -104,35 +104,51 @@ async function earlier(tx: Query, writer: Actor, entry: NewEntry, thread?: strin
 async function append(tx: Query, writer: Someone, thread: string, log: Entry[], entry: NewEntry): Promise<Entry> {
   const { view, gate } = decide(writer, log, entry);
   const held = gate?.passed === false;
-  const next = nextAfter({ writer: writer.actor.type, view, held, before: log.at(-1)?.next ?? [], staffed: await staffed(tx) });
+  const expectedActors = entry.expectedActors ?? expectedAfter({ writer: writer.actor.type, view, held, before: log.at(-1)?.expected_actors ?? [], staffed: await staffed(tx) });
   const json = (value: unknown) => (value === undefined ? null : JSON.stringify(value));
   const rows = await tx.query(
-    `INSERT INTO ask_us.entries (thread, n, id, actor, view, next, gate, text, refs, data, sent)
+    `INSERT INTO ask_us.entries (thread, n, id, actor, view, expected_actors, gate, text, refs, data, sent)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING *`,
-    [thread, log.length + 1, entry.id, json(writer.actor), json(view), json(next), json(gate), entry.text ?? null, json(entry.refs), json(entry.data), hashOf(log.length ? thread : undefined, entry)],
+    [thread, log.length + 1, entry.id, json(writer.actor), json(view), json(expectedActors), json(gate), entry.text ?? null, json(entry.refs), json(entry.data), hashOf(log.length ? thread : undefined, entry)],
   );
   return Entry.parse(rows[0]);
 }
 
 /** Who can view an entry, and whether an answer goes out or is held for a human. */
 function decide(writer: Someone, log: Entry[], entry: NewEntry): { view: Match[]; gate?: { passed: boolean; why?: string } } {
-  if (writer.actor.type === "reporter") return { view: everyone };
   const isReporter = (m: Match) => m.type === "reporter";
   const mayAnswer = writer.shows.some(isReporter);
+  if (entry.expectedActors && !mayAnswer) throw new Failure("not_allowed", "Only support that may answer the reporter can say that nobody is expected.");
+  if (writer.actor.type === "reporter") return { view: everyone };
   const view = entry.view ?? writer.shows.filter((m) => !isReporter(m));
   const inside = view.filter((m) => !isReporter(m));
   if (!covers(writer.shows, inside)) throw new Failure("not_allowed", "You may not show an entry to everyone in its `view`.");
+  if (entry.expectedActors) {
+    if (view.some(isReporter)) throw new Failure("invalid", "An entry for the reporter to view expects the reporter: leave `expectedActors` out.");
+    if (writer.actor.type === "agent support" && waitsForHuman(log)) throw new Failure("not_allowed", "An answer here is held for a human, who is still expected.");
+    hasRead(writer.actor, log, entry);
+  }
   if (!view.some(isReporter)) return { view };
-
-  const seen = log.filter(canView(writer.actor));
-  if (!entry.after) throw new Failure("invalid", "An answer to the reporter needs `after`: the id of the last entry you read.");
-  if (!seen.some((e) => e.id === entry.after)) throw new Failure("invalid", "`after` isn't an entry in this thread that you can view.");
-  if (seen.at(-1)?.id !== entry.after) throw new Failure("newer_entry", "Something was added since that entry. Read the thread, then answer.");
+  hasRead(writer.actor, log, entry);
 
   if (mayAnswer && writer.actor.type === "human support") return { view, gate: { passed: true } };
   // Held for a human, who has to be able to view it.
   const humans: Match[] = [{ type: "human support" }];
   return { view: covers(inside, humans) ? inside : [...inside, ...humans], gate: { passed: false, why: mayAnswer ? "nothing checks an agent's answers yet" : "the writer may not answer the reporter" } };
+}
+
+/** Refuses to answer over something, or let go of it, that the writer hasn't read. */
+function hasRead(writer: Actor, log: Entry[], entry: NewEntry): void {
+  const seen = log.filter(canView(writer));
+  if (!entry.after) throw new Failure("invalid", "This needs `after`: the id of the last entry you read.");
+  if (!seen.some((e) => e.id === entry.after)) throw new Failure("invalid", "`after` isn't an entry in this thread that you can view.");
+  if (seen.at(-1)?.id !== entry.after) throw new Failure("newer_entry", "Something was added since that entry. Read the thread, then write.");
+}
+
+/** Whether an answer is held, and no human on support has written since. */
+function waitsForHuman(log: Entry[]): boolean {
+  const held = log.findLastIndex((e) => e.gate?.passed === false);
+  return held >= 0 && !log.slice(held + 1).some((e) => e.actor.type === "human support");
 }
 
 async function staffed(sql: Query): Promise<{ agents: boolean; humans: boolean }> {

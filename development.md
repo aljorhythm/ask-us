@@ -15,7 +15,7 @@ needed.
 ```text
 src/actor.ts          who someone is, and the matchers behind view, next and shows
 src/entry.ts          an entry: what may be sent, what is kept, and what each reader is sent back
-src/next.ts           who is expected after an entry
+src/expected.ts       who is expected after an entry
 src/store.ts          threads and their logs: starting, adding, reading, listing, deleting
 src/callers.ts        the app and support: their keys and passwords, and whose a request's are
 src/http.ts           the API: a Request in, a Response out
