@@ -11,6 +11,9 @@ export type Actor = { identity: Identity; type: ActorType; name?: string; role?:
 /** A partial actor: it matches whoever has every field it gives. */
 export type Match = { type: ActorType; identity?: Identity };
 
+/** Someone expected to act: anyone of a type, or one of support by name. */
+export type Tagged = Match & { name?: string };
+
 /** Two identities are the same when both parts are. */
 export function sameIdentity(a: Identity, b: Identity): boolean {
   return a.provider === b.provider && a.id === b.id;

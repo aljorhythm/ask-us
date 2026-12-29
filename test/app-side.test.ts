@@ -127,7 +127,7 @@ describe("the proxy", () => {
     expect(thread.reporter.name).toBe("Mina");
     expect((await proxy()(from("POST", `/threads/${thread.id}/log`, entry()))).status).toBe(201);
     expect((await proxy()(from("GET", `/threads/${thread.id}`))).status).toBe(200);
-    expect(await (await proxy()(from("GET", "/threads?expectedActor=me"))).json()).toEqual({ threads: [], more: false });
+    expect(await (await proxy()(from("GET", "/threads?news=true"))).json()).toEqual({ threads: [], more: false });
     expect(await (await proxy()(from("GET", "/threads?limit=1"))).json()).toMatchObject({ threads: [{ id: thread.id }] });
   });
 

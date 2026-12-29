@@ -35,6 +35,8 @@ export type Message = {
   text?: string;
   refs?: { kind: string; ref: string }[];
   data?: Record<string, unknown>;
+  /** Who should act next: "support", or someone who answered in the thread, by name. Left out, support. Empty when nothing more is needed. */
+  to?: string[];
 };
 
 export type Failed = { ok: false; code: string; message: string; retryAt?: Date };
@@ -58,9 +60,9 @@ export function askUs(copy: Copy) {
             return { thread: started.id, entry: Entry.parse(started.log.find((e) => e.id === id)) };
           }, body);
         },
-        /** Theirs, the latest first. With `news`, only those with an answer they haven't written back to. */
+        /** Theirs, the latest first. With `news`, only those where someone wrote since they last did. */
         threads({ news = false }: { news?: boolean } = {}): Promise<Result<Listed[]>> {
-          return call("GET", `/threads?sortBy=latestLastLog${news ? "&expectedActor=me" : ""}`, (body) => z.object({ threads: z.array(Listed) }).parse(body).threads);
+          return call("GET", `/threads?sortBy=latestLastLog${news ? "&news=true" : ""}`, (body) => z.object({ threads: z.array(Listed) }).parse(body).threads);
         },
         /** One of theirs, with its whole log. */
         thread(id: string): Promise<Result<Thread>> {

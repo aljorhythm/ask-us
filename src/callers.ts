@@ -25,6 +25,7 @@ export async function addHuman(sql: Query, { name, password, shows = support }: 
 }
 
 async function add(sql: Query, row: Omit<z.infer<typeof Row>, "id">): Promise<void> {
+  if (row.name === "support" || row.name === "reporter") throw new Error(`Nobody can be named ${row.name}: it's how all of them are tagged.`);
   const added = await sql.query("INSERT INTO ask_us.callers (id, type, name, shows, secret) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (name) DO NOTHING RETURNING id", [randomUUID(), row.type, row.name, JSON.stringify(row.shows), row.secret]);
   if (added.length === 0) throw new Error(`There is already someone named ${row.name}.`);
 }

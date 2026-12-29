@@ -55,7 +55,7 @@ client covers the app's side of it, always for one reporter:
     const mina = askUs({ url, key }).for({ id: "u2", name: "Mina" });
 
     mina.send({ text, refs, thread, id })      // start a thread, or add to one: { thread, entry }
-    mina.threads({ news: true })               // theirs: the first and last entry of each. news: only what has an answer
+    mina.threads({ news: true })               // theirs: the first and last entry of each. news: only where someone wrote since
     mina.thread(id)                            // one, with its whole log
     mina.forget()                              // delete everything of theirs
 
@@ -63,7 +63,7 @@ Support's side is the API and nothing else, for an agent or a human:
 
     GET  /threads?expectedActor=me             what's waiting
     GET  /threads/:id                          one, with its log
-    POST /threads/:id/log                      { id, after, view, text, refs, data, release, expectedActors }
+    POST /threads/:id/log                      { id, after, view, text, refs, data, release, to }
 
 **The client has no support side on purpose.** An app has no use for it, and how support works, from where and with
 which tools, is up to whoever runs it.
@@ -75,14 +75,16 @@ The types the API speaks:
     type Actor     = { identity: Identity; type: ActorType; name?: string; role?: string; ref?: string };
     type Ref       = { kind: string; ref: string };
     type Match     = { type: ActorType; identity?: Identity };      // a partial actor
+    type Tagged    = Match & { name?: string };                     // someone expected to act, with a name to read
 
     type Entry = {
       id: string;
       at: Date;
       actor: Actor;                       // who wrote it, as they were then
       view: Match[];                      // who can view it. A reporter isn't sent this, or the next three
-      expectedActors: Match[];            // who is expected next, worked out by ask-us; empty means nobody
+      expectedActors: Tagged[];           // who is expected to act, worked out by ask-us; empty means nobody
       gate?: { passed: boolean; why?: string };      // set by ask-us, on support's entries for the reporter
+      to?: string[];                      // who it tags, if its writer said
       release?: string;                   // the held entry this one lets the reporter view
       released?: { actor: Actor; text?: string; refs?: Ref[]; data?: Record<string, unknown> };      // what that was
       releasedAt?: Date;                  // on a held entry: when it was let out
@@ -91,8 +93,8 @@ The types the API speaks:
       data?: Record<string, unknown>;     // anything else, such as { label: "broken" }
     };
 
-    type Thread  = { id: string; reporter: Actor; expectedActors: Match[]; held: Entry[]; log: Entry[] };
-    type Listed  = { id: string; reporter: Actor; expectedActors: Match[]; held: Entry[]; first: Entry; last: Entry };
+    type Thread  = { id: string; reporter: Actor; expectedActors: Tagged[]; held: Entry[]; log: Entry[] };
+    type Listed  = { id: string; reporter: Actor; expectedActors: Tagged[]; held: Entry[]; first: Entry; last: Entry };
 
     type Result<T> =
       | { ok: true;  value: T }
@@ -130,7 +132,7 @@ sequenceDiagram
   Helper->>Ask: an answer, for Mina to view
   Note over Ask: the gate holds it, so it expects human support
   Sam->>Ask: an answer, for Mina to view
-  Note over Ask: expects Mina
+  Note over Ask: expects nobody, and Mina has news
   Mina->>App: Any news?
   App->>Ask: threads, for Mina
   Ask-->>App: only what Mina can view
@@ -324,8 +326,8 @@ The log is the thread, in order. One table holds it, and nothing in it says what
     10:02   Mina (reporter) My chart is empty, but I logged all week.     Mina, support    agent support
     10:46   helper (agent)  A skipped day makes the chart draw nothing.   support          human support
     10:47   helper (agent)  Our bug, sorry. Fixed by Friday.              support (held)   human support
-    11:15   Sam (human)     Our bug, sorry. We're fixing it.              Mina, support    Mina
-    15:30   helper (agent)  Fixed. Does it look right now?                Mina, support    Mina
+    11:15   Sam (human)     Our bug, sorry. We're fixing it.              Mina, support    helper (Sam tagged it)
+    15:30   helper (agent)  Fixed. Does it look right now?                Mina, support    Mina (helper tagged her)
     18:10   Mina (reporter) Yes, thanks!                                  Mina, support    agent support
     18:40   helper (agent)  She says it's fixed.                          support          human support
     19:05   Sam (human)                                                   support          nobody (Sam said so)
@@ -367,7 +369,7 @@ Each entry says who can view it. The server enforces it, and no caller is truste
   A [release](#releasing) is one.
 - **The writer can always view their own.** A reporter's entries are for all of support, and sending a list is refused.
 - **What's withheld isn't hinted at.** An entry someone can't view is left out of what they're sent, with no gap to see. The
-  reporter learns one thing about who is next: whether there is `news`, an answer they haven't written back to.
+  reporter learns only whether there is `news`: someone wrote since they last did.
 
 ### Who may write what
 
@@ -439,13 +441,15 @@ held, and send it again until it passed. These aren't given to `check`, and the 
 They answer with an entry, as with everything else:
 
     they want to          they write                               expected
-    let it through        { after: "e4", release: "e4" }           the reporter, who can now view e4
-    say it another way    their own words, to the reporter         the reporter
+    let it through        { after: "e4", release: "e4" }           whoever e4 tags. The reporter can now view it
+    say it another way    their own words, to the reporter         nobody, or whoever they tag
     send it back          "No dates, please", to support           agent support
 
 ### Releasing
 
 - **Only a human who may answer can,** and only when nothing newer that they can view has been added, as with any answer.
+- **It tags who its writer tagged,** as if it had gone out by itself. While it's held nobody but a human is expected, and that
+  human sees who it tags. A draft that is replaced tags nobody.
 - **A release says nothing else.** It has no text, refs or data of its own: what is held goes out as it is, or the human
   writes their own. So nobody's words are changed under their name.
 - **It's a new entry,** and the held one stays as it was. The log shows that Sam let it through.
@@ -492,76 +496,85 @@ last wrote, each with its text and why. An agent's note after a held answer woul
 
 ## Who is expected next
 
-A thread has no status, and is never "resolved". It is a conversation that expects someone, or doesn't.
+**A thread is open as long as someone is expected to act.** It has no status beside that, and is never "resolved": a status is
+one more thing to set, to keep true and to disagree with the log. So a new need is met by who is expected, and not by a flag.
 
-```mermaid
-flowchart LR
-  reporter(["Reporter"]) --> agent(["Agent support"])
-  agent -->|"writes to support"| human(["Human support"])
-  human -->|"writes to support"| agent
-  human -->|"writes to the reporter"| reporter
-  agent -->|"writes to the reporter, if the gate lets it"| reporter
-```
+It works as a group chat does: you write, you tag who should act, and whoever replies has acted.
 
-There is no end to reach: whoever is expected, the reporter can speak and it goes round again.
+    Mina      My chart is empty                                 for support, so helper
+    helper    A skipped day makes the chart draw nothing        between support, so for a human: Sam
+    Sam       Fixed, try again                                  to Mina, and needs nothing back: nobody
+    Mina      Still empty                      to: ["Sam"]      Sam
 
-**It's worked out after every log.** Nobody has to say it, and there is no separate record of it: it's kept on
-the entry that caused it.
+After every entry:
 
-    who writes                                       expected next
-    the reporter                                     agent support
-    support, and the reporter can view it            the reporter
-    support, and the gate held it                    human support
-    an agent on support, and the reporter can't      human support
-    a human on support, and the reporter can't       agent support
+- **Whoever wrote it has acted,** and isn't expected any more.
+- **Whoever they tagged is expected.**
+- **Everyone else who was expected still is,** until they act. So more than one can be.
 
-- **An answer waits for the reporter.** Once they are expected, a remark between support doesn't take the turn from them.
-- **If support has no agents,** humans are expected in their place, and the other way round.
+An answer to the reporter goes further, and so does saying that nothing more is needed:
 
-**It has one name.** `expectedActors` is on the entry and on the thread, where it's the last entry's, and `expectedActor=me`
-[finds them](#finding-work).
+- **It acts for everyone on support,** since the reporter has what they were waiting for.
+- **An agent's never acts for a human.** When helper answers, what waits for Sam still does.
 
-- **It's captured in the entry,** like the actor, when the entry is made. Changing the rules later changes whose turn it
-  is from the next entry on, and in no thread before it.
-- **It's a list of matchers,** as `view` is. An empty one is nobody.
-- **It's an expectation, and not a gate.** Anyone who may log still can, whoever is expected.
-- **It goes back and forth.** The reporter speaks and support is next; support answers and the reporter is next.
-  A thread that expects the reporter is also how their agent knows there is something new to tell them.
-- **An agent that has done its part** isn't given the thread again until someone else writes.
-- **Nobody is expected** only when someone says so ([Nothing is owed](#nothing-is-owed)).
-- **The reporter can always ask again,** in the same thread, whoever is expected and however long it has been. Support is
-  then expected again.
-- **Being expected never runs out.** A reporter who doesn't answer isn't chased, and their thread isn't closed for it. It
-  waits, out of support's way, since it isn't support that is expected.
+### Tagging who should act
+
+`to` is a list of names:
+
+    { "id": "...", "text": "Still empty.", "to": ["Sam"] }
+
+    who writes     can tag
+    a reporter     support, and whoever answered them in this thread
+    support        reporter, support, and anyone on support
+
+- **What is controlled is who can be tagged.** Any other name is refused, and the error lists the right ones. A reporter learns
+  no name that they haven't seen in the thread.
+- **Only someone who can view the entry can be tagged,** so nobody is asked to act on what they can't see, and an agent's answer
+  can't call the reporter past the gate.
+- **`support` is its agents,** who read everything first and call a human when it's needed. With no agents it's the humans.
+  Nobody can be added under the names `support` and `reporter`.
+- **It's a field, and never found in the text.** People paste text with an `@` in it, and quote each other.
+- **A tag stays on whoever was tagged,** also when they're away. Nobody else is brought in by ask-us itself.
+
+When `to` is left out, nothing is lost:
+
+    what is written                         is for
+    a reporter's message                    support
+    an answer the reporter can view         nobody: it needs nothing back
+    an answer that is held                  a human. Its own tags count once it's released
+    between support, by an agent            a human
+    between support, by a human             an agent
+
+### Nothing more is needed
+
+An empty `to` is for the end of a conversation, such as "Thanks!":
+
+    { "id": "...", "text": "Thanks!", "to": [] }
+
+- **From the reporter it's about themselves.** If support still owes them an answer, it's still expected.
+- **From support, only who may answer can say it,** with a text or without. An agent that is wrong, or tricked by what it read,
+  can't make a thread go quiet without someone seeing it.
+- **From support it needs `after`,** as an answer does. If the reporter wrote something meanwhile, it's refused, so what nobody
+  has read is never let go of.
+- **A new thread has to be for someone,** or nobody would find it.
+- **It isn't "resolved".** Anyone can write again, and someone is expected again.
+
+### News for the reporter
+
+**There is news when someone wrote since the reporter last did.** It's worked out from what they can view, and nothing has to be
+marked as read. It's apart from who is expected: Sam can answer and be done, and Mina still hears about it.
+
+An agent that remembers nothing can come across the same answer twice. Its time says how old it is.
+
+### What follows from it
+
+- **It's captured in the entry,** as `expectedActors`, like the actor. A thread's are its last entry's, and `expectedActor=me`
+  [finds them](#finding-work). Changing the rules later changes who is expected from the next entry on, and in no thread before it.
+- **It's an expectation, and not a gate.** Anyone who may write still can, whoever is expected.
+- **Being expected never runs out.** A thread that waits too long on someone shows by the time of its last entry.
+- **An answer that promises something should tag whoever has to keep it,** or nobody is expected to.
 - **"It's meant to do that" is an answer, and not an ending.** The reporter still didn't get what they needed, so support
   writes down what confused them: several people confused by the same thing is something the app needs to know.
-
-      support    It's meant to do that, because…       expected next: the reporter
-      reporter   But then how do I get my total?       expected next: agent support
-
-- **Finding work is one question,** the same for every actor: which threads expect me? Support asks it on each pass. The
-  reporter's agent learns from it that support asked them something.
-- **A thread that waits too long** on someone shows by the time of its last entry.
-- **Telling an actor when they become expected** can come later, and changes nothing here.
-
-### Nothing is owed
-
-What's worked out is wrong in one place. The reporter says "thanks", and support is expected, with nothing left to do. So
-support can say that nobody is, with something to say or without:
-
-    { "id": "...", "after": "...", "expectedActors": [] }
-
-- **An empty list is the only one that can be sent,** and otherwise it's worked out as above. An entry for the reporter to
-  view, or a release, can't carry one.
-- **Only support that may answer can send it.** An agent that is wrong, or tricked by what it read, can't make a thread go
-  quiet without someone seeing it. One that isn't trusted to answer writes to support instead, and a human decides.
-- **It needs `after`,** as an answer does. If the reporter wrote something meanwhile, it's refused, so what nobody has read
-  is never let go of.
-- **An agent can't say it while an answer is held** and waiting for a human, who is still expected.
-- **It means nothing is owed, not that it's settled.** The reporter can write again, and support is expected again.
-- **Anyone who wants a human says so in words.** The agent that reads it writes to support, and a human is expected.
-
-Writing is never limited by whose turn it is.
 
 ## Who's who
 
@@ -637,7 +650,7 @@ flowchart LR
   sign in would lose their threads.
 - **Identity grants nothing.** A name, a type or a role is a label. "Team admin" opens no gate.
 - **`allow` is the one place permission is decided,** on every request, as things are now. Its rules are
-  [Who may write what](#who-may-write-what), [Releasing](#releasing) and [Nothing is owed](#nothing-is-owed).
+  [Who may write what](#who-may-write-what), [Releasing](#releasing) and [Nothing more is needed](#nothing-more-is-needed).
 
 **In the first version all three are inside ask-us, and run on each request.** A caller sends its credentials each
 time, and the app says which reporter it is acting for:
@@ -674,16 +687,16 @@ the same API for all four.
   the same request again.
 - **It's cheap to ask when there's nothing.** A small scheduled script can ask first, and start an agent only when a thread
   comes back.
-- **The reporter's side is the same request,** through the app's own host. The threads that expect them are the ones with an
-  answer to read:
+- **The reporter asks for their news,** through the app's own host: the threads where someone wrote since they last did.
 
-      GET https://app.example/ask-us/threads?expectedActor=me
+      GET https://app.example/ask-us/threads?news=true
 
   Their agent, a page in the app or a script of their own can ask it, with the app's own sign-in. The last entry is then
   the last one they can view, so its time gives nothing else away.
 
     parameter        values                                      when left out
-    expectedActor    me                                          any thread the caller may view
+    expectedActor    me; refused from a reporter                 any thread the caller may view
+    news             true; refused from support                  any of the reporter's
     reporter         a reporter's id; refused from a reporter    any reporter
     limit            1 to 100                                    100
     sortBy           earliestLastLog, latestLastLog              earliestLastLog
@@ -717,7 +730,7 @@ At first, by calling the API as themselves, or through an agent of their own:
 The log is the data: nothing extra is recorded for analytics. A copy is self-hosted, so whoever runs it can ask its
 database directly, through one read-only view:
 
-    ask_us.entries    thread, at, provider, id, type, role, view, expected_actors, gate, release, text, refs, data
+    ask_us.entries    thread, at, provider, id, type, role, view, tagged, expected_actors, gate, release, text, refs, data
 
     What is missing or broken most?         threads by the label support gave, over time
     How long until someone hears back?      from the first entry to support's first the reporter can view
@@ -768,7 +781,7 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
     need                                   call                                    what it reads or writes            built
     say what's missing or broken           POST /threads                           threads, entries                   yes
     add to it later                        POST /threads/:id/log                   entries                            yes
-    any news?                              GET /threads?expectedActor=me           the last entry's expectedActors    yes
+    any news?                              GET /threads?news=true                 the last entry they can view       yes
     read one, from the start               GET /threads/:id                        entries, by view                   yes
     see only what's theirs                 every call                              threads.reporter_id, entries.view  yes
     find what's waiting on support         GET /threads?expectedActor=me           the last entry's expectedActors    yes
@@ -777,7 +790,7 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
     answer the reporter                    POST /threads/:id/log, with view        entries.view, gate; callers.shows  yes
     hold a risky answer, saying why        the same call: ask-us decides           entries.gate                       yes
     let a held one through                 POST /threads/:id/log, with release     entries.release                    yes
-    say that nothing is owed               POST /threads/:id/log, expectedActors   entries.expected_actors            yes
+    say that nothing is owed               POST /threads/:id/log, with to          entries.expected_actors            yes
     never keep the same thing twice        any POST, with the same id              entries.id, sent                   yes
     limit how much is sent in a day        any POST by a reporter                  entries.at, by reporter            no
     delete someone's threads               DELETE /reporter                        threads, and their entries         yes
@@ -826,15 +839,16 @@ The body of both POST calls. A field that isn't listed is refused, so a misspelt
     after            UUID        support                     needed to answer the reporter, release or say nobody
     view             Match[]     support                     left out: support only
     release          UUID        a human who may answer      with id and after, and nothing else
-    expectedActors   []          support that may answer     only ever empty, for nobody; with after
+    to               string[]    everyone                    who should act, by name (Tagging who should act)
+                                                             []: nobody. From support, only who may answer, with after
 
-- **At least one of** `text`, `refs`, `data`, `release` or an empty `expectedActors`.
-- **A reporter sends `id`, `text`, `refs` and `data`, and anything else is refused.** Their entries are always for them and all of
-  support, and whose turn it is isn't theirs to say.
+- **At least one of** `text`, `refs`, `data`, `release` or `to`. From a reporter, one of the first three.
+- **A reporter sends `id`, `text`, `refs`, `data` and `to`, and anything else is refused.** Their entries are always for
+  them and all of support.
 - **A blank `text` is refused.**
 - **The caller makes the `id`,** a UUID, so a clash says nothing about an entry they can't view. Sending the same one again
   with the same content gives the first answer again, so a retry is safe. Other content is refused, and its own writer is
-  told that the first was kept, so they don't send it twice under a new one.
+  told that the first was kept, and in which thread if it's another, so they neither send it twice nor think it arrived.
 - **`after` is checked and not kept.** It's the last entry the writer read.
 
 ### What comes back
@@ -843,10 +857,10 @@ The entry as it was kept, with what ask-us worked out:
 
     field                                support is sent it     a reporter is sent it
     id, at, actor, text, refs, data      yes                    yes
-    view, gate, release, released(At)    yes                    never
+    view, to, gate, release/released(At)  yes                    never
     expectedActors, on an entry          yes                    never
     expectedActors, on a thread          yes                    never
-    news, on a thread                    never                  yes: whether there is an answer they haven't written back to
+    news, on a thread                    never                  yes: whether someone wrote since they last did
 
 - **A field with nothing in it is left out.**
 - **A released entry comes to the reporter as itself,** with its writer, and the time and place of its release.
@@ -870,19 +884,23 @@ IDs are shortened, and `support` stands for its two matchers.
 
     Sam lets it through
       POST /threads/t1/log   { id: "e4", after: "e3", release: "e3" }
-      kept                   view: [support]             expectedActors: [reporter]
+      kept                   view: [support]             expectedActors: []
 
     or Sam answers in his own words
       POST /threads/t1/log   { id: "e4", after: "e3", text: "We're fixing it.", view: [reporter, support] }
-      kept                   view: [reporter, support]   expectedActors: [reporter]
+      kept                   view: [reporter, support]   expectedActors: []
                              gate: { passed: true }
 
     or Sam sends it back
       POST /threads/t1/log   { id: "e4", text: "No dates, please" }
       kept                   view: [support]             expectedActors: [agent support]
 
+    Mina still sees it, and tags Sam, who answered her
+      POST /threads/t1/log   { id: "e5", text: "Still empty", to: ["Sam"] }
+      kept                   view: [reporter, support]   expectedActors: [Sam]
+
     Mina said thanks, and Sam sees nothing is owed
-      POST /threads/t1/log   { id: "e6", after: "e5", expectedActors: [] }
+      POST /threads/t1/log   { id: "e7", after: "e6", to: [] }
       kept                   view: [support]             expectedActors: []
 
 **A held answer is a success,** a 201: it was kept, and `gate` says why it was held.
@@ -931,7 +949,8 @@ erDiagram
     timestamptz at
     jsonb actor "Actor, as they were then"
     jsonb view "Match[]"
-    jsonb expected_actors "Match[]"
+    jsonb tagged "Tagged[]"
+    jsonb expected_actors "Tagged[]"
     jsonb gate "passed, why"
     uuid release UK "the held entry it lets out"
     text text
@@ -976,7 +995,10 @@ Thought through and left out of the first version. Each can be added without cha
 
     what                                            when it's worth adding
     expectNext: the app decides whose turn is next  an app's usual order differs
-    naming who is expected, such as Sam             support is a team, or a human answers and hands on the rest
+    departments, such as bug or feature, to tag     different people or agents look after different things
+    looking for threads nobody is tagged in, or     support is a team, and people are away
+    that wait too long
+    an agent holds a thread for a few minutes       two agents answer for the same support
     a check that sends an entry back to its writer  many are held that an agent could put right itself
     a hold that nobody can release                  a human lets a key through by mistake
     allow: a callback that refuses more than usual  an app needs a rule of its own
