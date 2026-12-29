@@ -19,6 +19,7 @@ _ask_us_node() {
 # ── develop ────────────────────────────────────────────────────────────────────────────────────────────────
 ask-us-install() ( cd "$ASK_US_ROOT" && _ask_us_node npm ci && { [ -n "${CI:-}" ] || ask-us-skills-install; } && git config core.hooksPath .githooks )
 ask-us-test()    ( cd "$ASK_US_ROOT" && _ask_us_node npx vitest run --dir test "$@" )
+ask-us-examples() { ask-us-test examples -u "$@"; } # writes docs/examples again
 ask-us-watch()   ( cd "$ASK_US_ROOT" && _ask_us_node npx vitest --dir test "$@" )
 # Runs through scripts/heavy.mts: on a machine several sessions share, checks take turns.
 ask-us-check()   ( cd "$ASK_US_ROOT" && _ask_us_node node scripts/heavy.mts npm run --silent check )
@@ -38,6 +39,7 @@ ask-us commands (source commands.sh to get them):
 
   develop   ask-us-install          dependencies, agent skills, git hooks
             ask-us-test [file]      the tests once         ask-us-watch   again on every save
+            ask-us-examples         write docs/examples again, from what ask-us answers now
             ask-us-check            lint, typecheck and tests, before pushing (the pre-push hook runs it)
             ask-us-dev              ask-us and a stand-in app on localhost:3000 and 3001 (PORT for others), in memory;
                                     what it prints is all a tester needs

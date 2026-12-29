@@ -33,6 +33,7 @@ proxy or the client. There is no package to install yet; [development.md](develo
 
 - [product.md](product.md): what it's like, what agents and people can count on, and the first version.
 - [docs/design.md](docs/design.md): how it works.
+- [docs/examples](docs/examples/README.md): whole conversations, request by request.
 - [docs/design-discussion.md](docs/design-discussion.md): how the design got here, and what was turned down.
 - [development.md](development.md): how to work on it.
 
