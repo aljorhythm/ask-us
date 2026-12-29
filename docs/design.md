@@ -865,43 +865,10 @@ The entry as it was kept, with what ask-us worked out:
 - **A field with nothing in it is left out.**
 - **A released entry comes to the reporter as itself,** with its writer, and the time and place of its release.
 
-### Each kind of entry, sent and kept
+### Examples
 
-IDs are shortened, and `support` stands for its two matchers.
-
-    Mina starts a thread
-      POST /threads          { id: "e1", text: "My chart is empty" }
-      kept                   view: [reporter, support]   expectedActors: [agent support]
-
-    helper writes to support
-      POST /threads/t1/log   { id: "e2", text: "A skipped day makes the chart draw nothing." }
-      kept                   view: [support]             expectedActors: [human support]
-
-    helper answers Mina, and it's held
-      POST /threads/t1/log   { id: "e3", after: "e2", text: "Fixed by Friday.", view: [reporter, support] }
-      kept                   view: [support]             expectedActors: [human support]
-                             gate: { passed: false, why: "promises a date" }
-
-    Sam lets it through
-      POST /threads/t1/log   { id: "e4", after: "e3", release: "e3" }
-      kept                   view: [support]             expectedActors: []
-
-    or Sam answers in his own words
-      POST /threads/t1/log   { id: "e4", after: "e3", text: "We're fixing it.", view: [reporter, support] }
-      kept                   view: [reporter, support]   expectedActors: []
-                             gate: { passed: true }
-
-    or Sam sends it back
-      POST /threads/t1/log   { id: "e4", text: "No dates, please" }
-      kept                   view: [support]             expectedActors: [agent support]
-
-    Mina still sees it, and tags Sam, who answered her
-      POST /threads/t1/log   { id: "e5", text: "Still empty", to: ["Sam"] }
-      kept                   view: [reporter, support]   expectedActors: [Sam]
-
-    Mina said thanks, and Sam sees nothing is owed
-      POST /threads/t1/log   { id: "e7", after: "e6", to: [] }
-      kept                   view: [support]             expectedActors: []
+[Whole conversations](examples/README.md), request by request, with what each person sees in the end. The tests write them from
+what ask-us really answers.
 
 **A held answer is a success,** a 201: it was kept, and `gate` says why it was held.
 
