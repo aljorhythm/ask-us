@@ -51,6 +51,7 @@ async function started(text = "My chart is empty.") {
   return { reporter, first: id, thread: OneThread.parse(made.body).thread.id };
 }
 
+const news = async (caller: Caller) => Threads.parse((await call(caller, "GET", "/threads?news=true")).body).threads.map((t) => t.id);
 const waiting = async (caller: Caller) => Threads.parse((await call(caller, "GET", "/threads?expectedActor=me")).body).threads.map((t) => t.id);
 const read = async (caller: Caller, id: string) => OneThread.parse((await call(caller, "GET", `/threads/${id}`)).body).thread;
 const write = (caller: Caller, id: string, entry: object) => call(caller, "POST", `/threads/${id}/log`, { id: randomUUID(), ...entry });
@@ -60,7 +61,7 @@ test("someone asks, support finds it and answers, and they hear back", async () 
   const { reporter, first, thread } = await started("My chart is empty, but I logged all week.");
 
   expect(await waiting({ authorization: helper })).toContain(thread);
-  expect(await waiting(as(reporter))).toEqual([]);
+  expect(await news(as(reporter))).toEqual([]);
 
   expect((await write({ authorization: helper }, thread, { text: "A skipped day makes the chart draw nothing." })).status).toBe(201);
   expect(await waiting({ authorization: helper })).not.toContain(thread);
@@ -70,7 +71,7 @@ test("someone asks, support finds it and answers, and they hear back", async () 
   expect(seen.map((e) => e.actor.name)).toEqual(["Mina", "helper"]);
   expect((await write({ authorization: sam }, thread, { after: seen[1]?.id, view: toAll, text: "Our bug, sorry. We're fixing it." })).status).toBe(201);
 
-  expect(await waiting(as(reporter))).toEqual([thread]);
+  expect(await news(as(reporter))).toEqual([thread]);
   const heard = await read(as(reporter), thread);
   expect(heard.log.map((e) => [e.actor.name, e.actor.type, e.text])).toEqual([
     ["Mina", "reporter", "My chart is empty, but I logged all week."],
@@ -79,7 +80,7 @@ test("someone asks, support finds it and answers, and they hear back", async () 
   expect(heard.log[0]?.id).toBe(first);
 
   expect((await write(as(reporter), thread, { text: "Thanks! It's still empty on my phone." })).status).toBe(201);
-  expect(await waiting(as(reporter))).toEqual([]);
+  expect(await news(as(reporter))).toEqual([]);
   expect(await waiting({ authorization: helper })).toContain(thread);
 });
 
@@ -137,7 +138,7 @@ describe("what support writes", () => {
     expect(held.status).toBe(201);
     expect(OneEntry.parse(held.body).entry).toMatchObject({ gate: { passed: false }, view: [{ type: "agent support" }, { type: "human support" }], expectedActors: [{ type: "human support" }] });
     expect((await read(as(reporter), thread)).log).toHaveLength(1);
-    expect(await waiting(as(reporter))).toEqual([]);
+    expect(await news(as(reporter))).toEqual([]);
     expect(await waiting({ authorization: sam })).toContain(thread);
   });
 

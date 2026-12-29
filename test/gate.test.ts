@@ -50,7 +50,7 @@ async function started() {
 const write = (who: Headers_, thread: string, entry: object) => call(who, `/threads/${thread}/log`, { id: randomUUID(), ...entry });
 const answer = async (who: Headers_, thread: string, after: string, text: string) => Kept.parse((await write(who, thread, { after, text, view: toAll })).body).entry;
 const log = async (who: Headers_, thread: string) => One.parse((await call(who, `/threads/${thread}`)).body).thread.log;
-const news = async (who: Headers_) => Listed.parse((await call(who, "/threads?expectedActor=me")).body).threads;
+const news = async (who: Headers_) => Listed.parse((await call(who, `/threads?${who === mina ? "news=true" : "expectedActor=me"}`)).body).threads;
 const refused = (r: { status: number; body: unknown }) => [r.status, Failed.parse(r.body).error.code];
 
 /** A thread where helper's answer is held. */
@@ -208,7 +208,7 @@ describe("releasing", () => {
 
   test("it says nothing else", async () => {
     const { thread, held } = await heldThread();
-    for (const more of [{ text: "Hi" }, { refs: [] }, { data: {} }, { view: toAll }, { expectedActors: [] }]) expect(refused(await write(sam, thread, { after: held.id, release: held.id, ...more }))).toEqual([400, "invalid"]);
+    for (const more of [{ text: "Hi" }, { refs: [] }, { data: {} }, { view: toAll }, { to: [] }]) expect(refused(await write(sam, thread, { after: held.id, release: held.id, ...more }))).toEqual([400, "invalid"]);
   });
 });
 
@@ -291,5 +291,40 @@ describe("a draft and what became of it", () => {
     await write(sam, thread, { after: held.id, release: held.id });
     const listed = Listed.parse((await call(untrusted, "/threads?sortBy=latestLastLog")).body).threads.find((t) => t.id === thread);
     for (const seen of [await log(untrusted, thread), listed]) expect(JSON.stringify(seen)).not.toContain("Friday");
+  });
+});
+
+describe("who has something to read or do", () => {
+  const whoWaits = async (thread: string) => {
+    const waits = await Promise.all([mina, helper, sam].map(async (who) => (await news(who)).some((t) => t.id === thread)));
+    return ["Mina", "helper", "Sam"].filter((_, i) => waits[i]);
+  };
+
+  test("Mina has an answer to read, while a later one is held for Sam", async () => {
+    const { first, thread } = await started();
+    const read = await answer(helper, thread, first, "Under Settings.");
+    const held = await answer(helper, thread, read.id, "A better one by Friday.");
+    expect(await whoWaits(thread)).toEqual(["Mina", "Sam"]);
+    expect(JSON.stringify(await log(mina, thread))).not.toContain("Friday");
+    await write(sam, thread, { after: held.id, to: [] });
+    expect(await whoWaits(thread)).toEqual(["Mina"]);
+    await write(mina, thread, { text: "Thanks!" });
+    expect(await whoWaits(thread)).toEqual(["helper"]);
+  });
+
+  test("Sam has what helper asked, when Mina adds to it", async () => {
+    const { thread } = await started();
+    await write(helper, thread, { text: "Sam: is there a backup?" });
+    await write(mina, thread, { text: "It was Tuesday's." });
+    expect(await whoWaits(thread)).toEqual(["helper", "Sam"]);
+    await write(sam, thread, { text: "No backup." });
+    expect(await whoWaits(thread)).toEqual(["helper"]);
+  });
+
+  test("helper has a note from Sam, after Mina was answered", async () => {
+    const { first, thread } = await started();
+    await answer(sam, thread, first, "Not today.");
+    await write(sam, thread, { text: "helper: never give a day for this." });
+    expect(await whoWaits(thread)).toEqual(["Mina", "helper"]);
   });
 });

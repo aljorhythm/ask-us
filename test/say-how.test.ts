@@ -36,7 +36,7 @@ describe("the app's address says how to use it", () => {
     const guide = await at("GET", path);
     expect([guide.status, guide.headers.get("content-type")]).toEqual([200, "text/plain; charset=utf-8"]);
     const text = await guide.text();
-    expect(text).toContain("Send exactly the same again");
+    for (const part of ["Send exactly the same again", "can't be changed or deleted", "read the thread for what came between", "If you want a person", "add their name"]) expect(text).toContain(part);
     for (const call of ["POST /ask-us/threads\n", "POST /ask-us/threads/{id}/log\n", "GET /ask-us/threads\n", "GET /ask-us/threads/{id}\n"]) expect(text).toContain(call);
   });
 
@@ -53,7 +53,7 @@ describe("the app's address says how to use it", () => {
 test("ask-us's own address says how support uses it", async () => {
   const guide = await ask({}, "GET", "/");
   const text = await guide.text();
-  for (const part of ["GET /threads?expectedActor=me", "\"held\"", "GET /threads?reporter=", "calls nobody back", "gate.why", "POST /threads/{id}/log", "/openapi.json"]) expect(text).toContain(part);
+  for (const part of ["GET /threads?expectedActor=me", "\"held\"", "GET /threads?reporter=", "asks for a person", "tag them", "gate.why", "POST /threads/{id}/log", "/openapi.json"]) expect(text).toContain(part);
 });
 
 test("a thread that isn't there gets one answer, whatever was asked for", async () => {
@@ -70,7 +70,7 @@ test("a blank message is refused, to start with or to add", async () => {
 test("a reporter is told only of what they can send, in words for them", async () => {
   expect(await why(await send(mina, "/threads", {}))).toEqual([400, "invalid", "Say something: send text, or refs or data."]);
   expect(await why(await ask(mina, "POST", "/threads", "{}"))).toEqual([400, "invalid", "id: make up a new UUID for each message"]);
-  for (const field of [{ view: [{ type: "reporter" }] }, { release: randomUUID() }, { expectedActors: [] }, { after: randomUUID() }]) {
+  for (const field of [{ view: [{ type: "reporter" }] }, { release: randomUUID() }, { after: randomUUID() }]) {
     const [status, , message] = await why(await send(mina, "/threads", { text: "x", ...field }));
     expect([status, message]).toEqual([400, expect.stringContaining(Object.keys(field)[0] ?? "")]);
   }
@@ -82,11 +82,11 @@ test("a reporter is told whether there is news, and never who is expected", asyn
   expect(thread).toMatchObject({ news: false });
   await send(sam, `/threads/${thread.id}/log`, { after: id, text: "Not yet.", view: [{ type: "reporter" }, ...support] });
   const read = One.parse(await (await ask(mina, "GET", `/threads/${thread.id}`)).json()).thread;
-  const [listed] = List.parse(await (await ask(mina, "GET", "/threads?expectedActor=me")).json()).threads;
+  const [listed] = List.parse(await (await ask(mina, "GET", "/threads?news=true")).json()).threads;
   expect([read.news, listed?.news]).toEqual([true, true]);
   for (const seen of [thread, read, listed]) expect(seen).not.toHaveProperty("expectedActors");
   const theirs = One.parse(await (await ask(sam, "GET", `/threads/${thread.id}`)).json()).thread;
-  expect(theirs).toMatchObject({ expectedActors: [{ type: "reporter" }] });
+  expect(theirs).toMatchObject({ expectedActors: [] });
   expect(theirs).not.toHaveProperty("news");
 });
 
@@ -106,7 +106,7 @@ test("refs in the wrong shape are answered with the right one", async () => {
 
 test("a reporter can't ask for someone's threads by name, and isn't told that support can", async () => {
   const [status, , message] = await why(await ask(mina, "GET", "/threads?reporter=u3"));
-  expect([status, message]).toEqual([400, "Use expectedActor=me, limit (1 to 100) and sortBy (earliestLastLog or latestLastLog)."]);
+  expect([status, message]).toEqual([400, "Use news=true, limit (1 to 100) and sortBy (earliestLastLog or latestLastLog)."]);
   expect((await ask(sam, "GET", "/threads?reporter=u3")).status).toBe(200);
 });
 
@@ -121,4 +121,15 @@ test("a list says when there are more than it holds", async () => {
   expect(await list(dana, "limit=2")).toEqual([2, false]);
   expect(await list(dana, "")).toEqual([2, false]);
   expect(await list(sam, "reporter=dana&limit=1")).toEqual([1, true]);
+});
+
+test("a message kept in one thread and sent to another says where it is, and that it isn't here", async () => {
+  const start = async (text: string) => One.parse(await (await send(mina, "/threads", { text })).json()).thread.id;
+  const one = await start("My chart is empty."), other = await start("Export?");
+  const message = { id: randomUUID(), text: "I skipped Wednesday." };
+  await send(mina, `/threads/${one}/log`, message);
+  const elsewhere = [409, "id_reused", `A message with this id was kept in another thread, ${one}, and not here. To say it here too, make a new id.`];
+  expect(await why(await send(mina, `/threads/${other}/log`, message))).toEqual(elsewhere);
+  expect(await why(await send(mina, "/threads", message))).toEqual(elsewhere);
+  expect((await why(await send(mina, `/threads/${one}/log`, { ...message, text: "I didn't." })))[2]).toContain("this one differs");
 });

@@ -42,7 +42,7 @@ The app is at ${at.app}, and passes on GET and POST /threads, GET /threads/{id} 
 Sign in as anyone: a username you make up, and the password ${password}. A new username is a new person.
 
     curl -u mina:${password} ${at.app}/threads -d '{"id":"'$(uuidgen)'","text":"My chart is empty."}'
-    curl -u mina:${password} '${at.app}/threads?expectedActor=me'
+    curl -u mina:${password} '${at.app}/threads?news=true'
 
 ## As support
 

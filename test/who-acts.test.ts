@@ -1,0 +1,188 @@
+import { randomUUID } from "node:crypto";
+import { beforeAll, describe, expect, test } from "vitest";
+import { z } from "zod";
+import type { Match } from "../src/actor.ts";
+import { addHuman, addKey, support } from "../src/callers.ts";
+import { handler } from "../src/http.ts";
+import { testDb } from "./db.ts";
+
+const Kept = z.object({ entry: z.looseObject({ expectedActors: z.array(z.object({ type: z.string(), name: z.string().optional() })).optional() }) });
+const Failed = z.object({ error: z.object({ code: z.string() }) });
+const Started = z.object({ thread: z.object({ id: z.string() }) });
+const Listed = z.object({ threads: z.array(z.object({ id: z.string() })) });
+
+const toAll: Match[] = [{ type: "reporter" }, ...support];
+let handle: (request: Request) => Promise<Response>;
+let mina: Record<string, string>, helper: Record<string, string>, trusted: Record<string, string>, sam: Record<string, string>;
+
+beforeAll(async () => {
+  const sql = await testDb();
+  handle = handler(sql);
+  mina = { authorization: `Bearer ${await addKey(sql, { type: "app", name: "app" })}`, "ask-us-reporter": "id=u2&name=Mina" };
+  helper = { authorization: `Bearer ${await addKey(sql, { type: "agent support", name: "helper" })}` };
+  trusted = { authorization: `Bearer ${await addKey(sql, { type: "agent support", name: "trusted", shows: toAll })}` };
+  await addHuman(sql, { name: "sam", password: "correct horse", shows: toAll });
+  sam = { authorization: `Basic ${btoa("sam:correct horse")}` };
+}, 60_000);
+
+async function call(headers: Record<string, string>, path: string, body?: object): Promise<{ status: number; body: unknown }> {
+  const response = await handle(new Request(`http://ask-us.test${path}`, { headers, ...(body ? { method: "POST", body: JSON.stringify(body) } : {}) }));
+  return { status: response.status, body: await response.json() };
+}
+
+async function started() {
+  const id = randomUUID();
+  return { first: id, thread: Started.parse((await call(mina, "/threads", { id, text: "Thanks!" })).body).thread.id };
+}
+const write = (who: Record<string, string>, thread: string, entry: object) => call(who, `/threads/${thread}/log`, { id: randomUUID(), ...entry });
+const waits = async (who: Record<string, string>, thread: string) => Listed.parse((await call(who, "/threads?expectedActor=me")).body).threads.some((t) => t.id === thread);
+const last = async (thread: string) => z.object({ thread: z.object({ log: z.array(z.object({ id: z.string() })) }) }).parse((await call(sam, `/threads/${thread}`)).body).thread.log.at(-1)?.id;
+const refused = (r: { status: number; body: unknown }) => [r.status, Failed.parse(r.body).error.code];
+
+test("support that may answer says nothing is owed, and nobody has the thread to do", async () => {
+  const { first, thread } = await started();
+  const kept = await write(sam, thread, { after: first, to: [] });
+  expect([kept.status, Kept.parse(kept.body).entry.expectedActors]).toEqual([201, []]);
+  for (const who of [helper, sam]) expect(await waits(who, thread)).toBe(false);
+});
+
+test("the reporter writes again, and support is expected again", async () => {
+  const { first, thread } = await started();
+  await write(sam, thread, { after: first, to: [], text: "She has what she needs." });
+  await write(mina, thread, { text: "One more thing." });
+  expect(await waits(helper, thread)).toBe(true);
+});
+
+test("support that may not answer can't say it", async () => {
+  const { first, thread } = await started();
+  expect(refused(await write(helper, thread, { after: first, to: [] }))).toEqual([403, "not_allowed"]);
+  expect(await waits(helper, thread)).toBe(true);
+});
+
+test("what someone hasn't read can't be let go of", async () => {
+  const { first, thread } = await started();
+  await write(mina, thread, { text: "Wait, it's empty again." });
+  expect(refused(await write(sam, thread, { after: first, to: [] }))).toEqual([409, "newer_entry"]);
+  expect(refused(await write(sam, thread, { to: [] }))).toEqual([400, "invalid"]);
+});
+
+test("an agent can't act for a human, and a human can for an agent", async () => {
+  const { first, thread } = await started();
+  const held = randomUUID();
+  await write(trusted, thread, { id: held, after: first, text: "Fixed by Friday.", view: toAll });
+  const nothing = randomUUID();
+  await write(trusted, thread, { id: nothing, after: held, to: [] });
+  expect([await waits(trusted, thread), await waits(sam, thread)]).toEqual([false, true]);
+  await write(mina, thread, { text: "And my notes?" });
+  await write(sam, thread, { after: await last(thread), to: [] });
+  for (const who of [trusted, sam]) expect(await waits(who, thread)).toBe(false);
+});
+
+describe("tagging who should act", () => {
+  const whoWaits = async (thread: string) => {
+    const waiting = await Promise.all([helper, trusted, sam].map((who) => waits(who, thread)));
+    return ["helper", "trusted", "sam"].filter((_, i) => waiting[i]);
+  };
+  const message = (r: { body: unknown }) => z.object({ error: z.object({ message: z.string() }) }).parse(r.body).error.message;
+  const hasNews = async (thread: string) => Listed.parse((await call(mina, "/threads?news=true")).body).threads.some((t) => t.id === thread);
+
+  test("a person answers and is done, and the reporter can still write to them, or to support", async () => {
+    const { first, thread } = await started();
+    await write(sam, thread, { after: first, text: "Fixed, try again.", view: toAll });
+    expect([await whoWaits(thread), await hasNews(thread)]).toEqual([[], true]);
+    expect((await write(mina, thread, { text: "Still empty.", to: ["sam"] })).status).toBe(201);
+    expect([await whoWaits(thread), await hasNews(thread)]).toEqual([["sam"], false]);
+    await write(mina, thread, { text: "Anyone?", to: ["support"] });
+    expect(await whoWaits(thread)).toEqual(["helper", "trusted", "sam"]);
+  });
+
+  test("someone who hasn't answered the reporter can't be tagged by them, and isn't given away", async () => {
+    const start = await call(mina, "/threads", { id: randomUUID(), text: "Can I talk to sam?", to: ["sam"] });
+    expect(refused(start)).toEqual([400, "invalid"]);
+    expect(message(start)).toBe('to: the names you can tag here are "support".');
+    const { first, thread } = await started();
+    const note = randomUUID(), held = randomUUID();
+    await write(sam, thread, { id: note, text: "Is it our bug?" });
+    await write(helper, thread, { id: held, after: note, text: "Our bug, sorry.", view: toAll });
+    for (const name of ["sam", "helper"]) expect(message(await write(mina, thread, { text: "x", to: [name] }))).toBe(message(start));
+    // What sam lets through is helper's answer.
+    await write(sam, thread, { after: held, release: held });
+    expect(message(await write(mina, thread, { text: "x", to: ["sam"] }))).toContain('are "support", "helper".');
+    await write(mina, thread, { text: "When?", to: ["helper"] });
+    expect(await whoWaits(thread)).toEqual(["helper"]);
+    expect(first).not.toBe(note);
+  });
+
+  test("a name in the text tags nobody", async () => {
+    const { first, thread } = await started();
+    await write(sam, thread, { after: first, text: "Fixed. @reporter @helper", view: toAll });
+    expect(await whoWaits(thread)).toEqual([]);
+    await write(mina, thread, { text: "@sam it isn't" });
+    expect(await whoWaits(thread)).toEqual(["helper", "trusted"]);
+  });
+
+  test("the reporter needs nothing more, and support still owes what it owed", async () => {
+    const { thread } = await started();
+    await write(mina, thread, { text: "Never mind.", to: [] });
+    expect(await whoWaits(thread)).toEqual(["helper", "trusted"]);
+    await write(sam, thread, { after: await last(thread), text: "Under Settings.", view: toAll });
+    await write(mina, thread, { text: "Thanks!", to: [] });
+    expect([await whoWaits(thread), await hasNews(thread)]).toEqual([[], false]);
+  });
+
+  test("support asks the reporter something, or one of its own by name", async () => {
+    const { first, thread } = await started();
+    const asked = Kept.parse((await write(sam, thread, { after: first, text: "Which browser?", view: toAll, to: ["reporter", "trusted"] })).body).entry;
+    expect(asked.expectedActors).toEqual([{ type: "reporter" }, { type: "agent support", name: "trusted" }]);
+    expect(await whoWaits(thread)).toEqual(["trusted"]);
+    await write(trusted, thread, { text: "Look at this?", to: ["helper"] });
+    expect(await whoWaits(thread)).toEqual(["helper"]);
+  });
+
+  test("only someone who can view it can be tagged, and a wrong name says which are right", async () => {
+    const { first, thread } = await started();
+    const people = [{ type: "human support" }];
+    expect(refused(await write(sam, thread, { text: "x", to: ["reporter"] }))).toEqual([403, "not_allowed"]);
+    expect(refused(await write(sam, thread, { text: "x", view: people, to: ["helper"] }))).toEqual([403, "not_allowed"]);
+    expect(message(await write(sam, thread, { text: "x", to: ["Sam"] }))).toContain('"support", "reporter", "helper", "sam", "trusted"');
+    expect(message(await write(mina, thread, { text: "x", to: "support" }))).toBe('to: send a list of names, such as ["support"]');
+    expect(refused(await write(helper, thread, { after: first, to: [] }))).toEqual([403, "not_allowed"]);
+  });
+
+  test("an answer that is held is for a human, whoever it tags, and an empty list on it changes nothing", async () => {
+    for (const to of [["reporter"], []]) {
+      const { first, thread } = await started();
+      const kept = Kept.parse((await write(helper, thread, { after: first, text: "By Friday.", view: toAll, to })).body).entry;
+      expect(kept.expectedActors).toEqual([{ type: "human support" }]);
+    }
+  });
+
+  test("what a human lets through tags who its writer tagged, and support sees who before", async () => {
+    const { first, thread } = await started();
+    const held = randomUUID();
+    const draft = await write(helper, thread, { id: held, after: first, text: "By Friday. Which format?", view: toAll, to: ["reporter", "trusted", "support"] });
+    expect(z.object({ entry: z.object({ to: z.array(z.string()) }) }).parse(draft.body).entry.to).toEqual(["reporter", "trusted", "support"]);
+    expect(await whoWaits(thread)).toEqual(["sam"]);
+    const out = Kept.parse((await write(sam, thread, { after: held, release: held })).body).entry;
+    expect(out.expectedActors).toEqual([{ type: "reporter" }, { type: "agent support", name: "trusted" }, { type: "agent support" }]);
+    expect(JSON.stringify((await call(mina, `/threads/${thread}`)).body)).not.toMatch(/"to"|trusted/);
+  });
+
+  test("a draft that was replaced tags nobody", async () => {
+    const { first, thread } = await started();
+    const held = randomUUID();
+    await write(helper, thread, { id: held, after: first, text: "By Friday.", view: toAll, to: ["trusted"] });
+    await write(sam, thread, { after: held, text: "No date yet.", view: toAll });
+    expect(await whoWaits(thread)).toEqual([]);
+  });
+
+  test("a note that only one side can view calls nobody on the other", async () => {
+    const { thread } = await started();
+    await write(sam, thread, { text: "Kim, have you seen this before?", view: [{ type: "human support" }] });
+    expect(await whoWaits(thread)).toEqual(["helper", "trusted", "sam"]);
+  });
+
+  test("a new thread has to be for someone", async () => {
+    expect(refused(await call(mina, "/threads", { id: randomUUID(), text: "x", to: [] }))).toEqual([400, "invalid"]);
+  });
+});

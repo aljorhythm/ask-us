@@ -1,10 +1,10 @@
 import { z } from "zod";
-import { Matcher, NewEntry, Ref, ReportersEntry, StoredActor } from "./entry.ts";
+import { Expected as Someone, Matcher, NewEntry, Ref, ReportersEntry, StoredActor } from "./entry.ts";
 import { statuses } from "./failure.ts";
 import { Filter } from "./filter.ts";
 
-const Expected = z.array(Matcher).describe("Who is expected to write next. Empty: nobody. Not sent to a reporter.");
-const News = z.boolean().optional().describe("For a reporter only: whether there is an answer they haven't written back to.");
+const Expected = z.array(Someone).describe("Who is expected to act next, which can be more than one. Empty: nobody, and nothing is open. Not sent to a reporter.");
+const News = z.boolean().optional().describe("For a reporter only: whether someone wrote since they last did.");
 
 const EntryOut = z.strictObject({
   id: z.uuid(),
@@ -14,6 +14,7 @@ const EntryOut = z.strictObject({
   refs: z.array(Ref).optional().describe("What it's about, as references into the app."),
   data: z.record(z.string(), z.unknown()).optional(),
   view: z.array(Matcher).optional().describe("Who can view it. Not sent to a reporter."),
+  to: z.array(z.string()).optional().describe("Who it tags, if its writer said. On a held entry they are expected once it's released. Not sent to a reporter."),
   expectedActors: Expected.optional().describe("Who was expected once it was added. Not sent to a reporter."),
   gate: z.strictObject({ passed: z.boolean(), why: z.string().optional() }).optional().describe("On an answer from support to the reporter. Not passed: it's held, only support can view it, and `why` says why. Not sent to a reporter."),
   release: z.uuid().optional().describe("The held entry this one let the reporter view. Not sent to a reporter, who gets the released entry in its place."),
@@ -40,16 +41,24 @@ is "not_found", as if it weren't there.
 **Who can view an entry.** A reporter's entries are for them and all of support. Support's are for support only, unless \`view\`
 includes the reporter. What someone can't view is left out, with nothing to show that it's there.
 
-**Who is expected next** is worked out after each entry. The reporter writes: agent support. Support answers the reporter: the
-reporter. An agent writes to support: human support. A human writes to support: agent support. Once the reporter is expected, a
-remark between support doesn't change that. If support has no agents, humans are expected in their place, and the other way round.
-Anyone may write, whoever is expected.
+**A thread is open as long as someone is expected to act.** Whoever writes has acted, and isn't expected any more. Whoever they tag
+in \`to\` is. Everyone else stays expected until they act. An answer to the reporter acts for everyone on support, except that an
+agent's never does for a human. Anyone may write, whoever is expected. An @name in the text tags nobody.
+
+**Who can be tagged.** A reporter can tag \`support\`, and by name whoever answered them in the thread. Support can tag \`reporter\`,
+\`support\`, and anyone on support by name, if they can view the entry. \`support\` is its agents, who read everything first, or its
+humans if it has no agents.
+
+**Without \`to\`,** a reporter's message is for \`support\`, an answer needs nothing back, and an entry between support is for the other
+side of it: humans for an agent's, and agents for a human's. An empty \`to\` says that nothing more is needed.
+
+**News is for the reporter:** someone wrote since they last did. It doesn't mean that they are expected to act.
 
 **Answers from an agent are checked** before the reporter can view them. One that doesn't pass is held: it's kept, the caller gets a
-201 with \`gate.passed\` false, and a human is expected. An answer from support that isn't trusted to answer is always held. Until a
+201 with \`gate.passed\` false, and a human is expected. Whoever it tags is expected once it's released. An answer from support that isn't trusted to answer is always held. Until a
 human has written in the thread, every further answer from an agent is held too. A human who may answer can release it as it is,
-write their own, or write back to support. Once the reporter has been answered since, it can't be released any more. The reporter gets a released entry at the time of its release, after anything they wrote
-in between.
+write their own, or write back to support. Once the reporter has been answered since, it can't be released any more. The
+reporter gets a released entry at the time of its release, after anything they wrote in between.
 
 **Retries are safe.** The caller makes up each entry's id. The same id with the same content gives the first result again.
 
