@@ -1,4 +1,4 @@
-# An answer is held, and a human lets it through
+# An answer needs approval, and a human approves it
 
 The app's check stops an agent's promise. Sam stands by it.
 
@@ -24,9 +24,9 @@ answer: 201
         to: [support]
 ```
 
-**Next in t1:** support
+**Waiting on, in t1:** support
 
-## The agent asks Mina something, and promises a day: it's held, for Sam
+## The agent asks Mina something, and promises a day: it needs a human's approval
 
 ```yaml
 helper: POST /threads/t1/log
@@ -44,13 +44,13 @@ answer: 201
     text: "It will be there by Friday. Which format do you need?"
     view: [agent support, human support]
     to: [reporter]
-    expectedActors: [human support]
-    gate:
-      passed: false
+    waitingOn: [human]
+    approval:
+      neededFrom: human
       why: promises a day
 ```
 
-**Next in t1:** human support
+**Waiting on, in t1:** human
 
 ## It tells Sam why
 
@@ -66,10 +66,10 @@ answer: 201
     actor: helper (agent support)
     text: "Sam: is Friday right?"
     view: [agent support, human support]
-    expectedActors: [human support]
+    waitingOn: [human]
 ```
 
-**Next in t1:** human support
+**Waiting on, in t1:** human
 
 ## Mina sees nothing of it
 
@@ -89,7 +89,7 @@ answer: 200
         to: [support]
 ```
 
-## Sam reads it, with what is held
+## Sam reads it, with what needs approval
 
 ```yaml
 Sam: GET /threads/t1
@@ -98,17 +98,17 @@ answer: 200
   thread:
     id: t1
     reporter: Mina (reporter)
-    expectedActors: [human support]
-    held:
+    waitingOn: [human]
+    needsApproval:
       - id: e2
         at: 10:01
         actor: helper (agent support)
         text: "It will be there by Friday. Which format do you need?"
         view: [agent support, human support]
         to: [reporter]
-        expectedActors: [human support]
-        gate:
-          passed: false
+        waitingOn: [human]
+        approval:
+          neededFrom: human
           why: promises a day
     log:
       - id: e1
@@ -116,32 +116,33 @@ answer: 200
         actor: Mina (reporter)
         text: "Can I get my data into a spreadsheet?"
         view: [reporter, agent support, human support]
-        expectedActors: [agent support, human support]
+        to: [support]
+        waitingOn: [support]
       - id: e2
         at: 10:01
         actor: helper (agent support)
         text: "It will be there by Friday. Which format do you need?"
         view: [agent support, human support]
         to: [reporter]
-        expectedActors: [human support]
-        gate:
-          passed: false
+        waitingOn: [human]
+        approval:
+          neededFrom: human
           why: promises a day
       - id: e3
         at: 10:02
         actor: helper (agent support)
         text: "Sam: is Friday right?"
         view: [agent support, human support]
-        expectedActors: [human support]
+        waitingOn: [human]
 ```
 
-## And lets it through, as it is. Now Mina is expected, as the agent wanted
+## And approves it, as it is. Now it waits on Mina, as the agent wanted
 
 ```yaml
 Sam: POST /threads/t1/log
   id: e4
   after: e3
-  release: e2
+  approve: e2
 
 answer: 201
   entry:
@@ -149,14 +150,14 @@ answer: 201
     at: 10:03
     actor: Sam (human support)
     view: [agent support, human support]
-    expectedActors: [reporter]
-    release: e2
-    released:
+    waitingOn: [reporter]
+    approves:
+      id: e2
       actor: helper (agent support)
       text: "It will be there by Friday. Which format do you need?"
 ```
 
-**Next in t1:** reporter
+**Waiting on, in t1:** reporter
 
 ## It's Mina's news
 
@@ -193,7 +194,7 @@ answer: 201
     at: 10:04
     actor: Mina (reporter)
     text: "CSV, please."
-    to: [support]
+    to: [helper]
   since:
     - id: e2
       at: 10:03
@@ -201,7 +202,7 @@ answer: 201
       text: "It will be there by Friday. Which format do you need?"
 ```
 
-**Next in t1:** support
+**Waiting on, in t1:** helper
 
 ## What each of them sees of t1
 
@@ -217,8 +218,8 @@ Sam:
 
 ```text
 10:00  Mina    "Can I get my data into a spreadsheet?"
-10:01  helper  "It will be there by Friday. Which format do you need?"  (held: promises a day; let through 10:03)
+10:01  helper  "It will be there by Friday. Which format do you need?"  (needs approval: promises a day; approved by Sam 10:03)
 10:02  helper  "Sam: is Friday right?"
-10:03  Sam     (lets e2 through)
+10:03  Sam     (approves e2)
 10:04  Mina    "CSV, please."
 ```

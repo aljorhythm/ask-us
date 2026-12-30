@@ -45,7 +45,7 @@ test("what is really sent is what it describes, with nothing extra", async () =>
   const { thread } = ThreadOut.parse(await call(mina, "/threads", { id: first, text: "Empty", refs: [{ kind: "page", ref: "x" }], data: { a: 1 } }));
   SupportOut.parse(await call(helper, "/support"));
   KeptOut.parse(await call(helper, `/threads/${thread.id}/log`, { id: held, after: first, text: "Friday", view: toAll }));
-  KeptOut.parse(await call(sam, `/threads/${thread.id}/log`, { id: randomUUID(), after: held, release: held }));
+  KeptOut.parse(await call(sam, `/threads/${thread.id}/log`, { id: randomUUID(), after: held, approve: held }));
   for (const who of [mina, helper]) {
     ThreadOut.parse(await call(who, `/threads/${thread.id}`));
     ThreadsOut.parse(await call(who, "/threads"));

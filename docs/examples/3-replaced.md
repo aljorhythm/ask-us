@@ -1,4 +1,4 @@
-# An answer is held, and a human writes their own
+# An answer needs approval, and a human writes their own
 
 Sam doesn't stand by it. The old one can't go out any more.
 
@@ -24,9 +24,9 @@ answer: 201
         to: [support]
 ```
 
-**Next in t1:** support
+**Waiting on, in t1:** support
 
-## The agent promises a day, and it's held
+## The agent promises a day, so it needs approval
 
 ```yaml
 helper: POST /threads/t1/log
@@ -42,13 +42,13 @@ answer: 201
     actor: helper (agent support)
     text: "It will be there by Friday."
     view: [agent support, human support]
-    expectedActors: [human support]
-    gate:
-      passed: false
+    waitingOn: [human]
+    approval:
+      neededFrom: human
       why: promises a day
 ```
 
-**Next in t1:** human support
+**Waiting on, in t1:** human
 
 ## Sam answers instead
 
@@ -66,25 +66,23 @@ answer: 201
     actor: Sam (human support)
     text: "Not today, and I have no date for it."
     view: [reporter, agent support, human support]
-    expectedActors: []
-    gate:
-      passed: true
+    waitingOn: []
 ```
 
-**Next in t1:** nobody
+**Waiting on, in t1:** nobody
 
-## Later, Sam lets the old one through by accident
+## Later, Sam approves the old one by accident
 
 ```yaml
 Sam: POST /threads/t1/log
   id: e4
   after: e3
-  release: e2
+  approve: e2
 
 answer: 400
   error:
     code: invalid
-    message: "The reporter was answered since this was held. Read the thread, and write your own if there is more to say."
+    message: "The reporter was answered since this was written. Read the thread, and write your own if there is more to say."
 ```
 
 ## What each of them sees of t1
@@ -100,6 +98,6 @@ Sam:
 
 ```text
 10:00  Mina    "Can I get my data into a spreadsheet?"
-10:01  helper  "It will be there by Friday."  (held: promises a day)
+10:01  helper  "It will be there by Friday."  (needs approval: promises a day)
 10:02  Sam     "Not today, and I have no date for it."
 ```

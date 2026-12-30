@@ -21,7 +21,7 @@ answer: 200
   Add to it
     POST /ask-us/threads/{id}/log
     {"id": "<another new UUID>", "text": "It started on Monday."}
-    It goes to support again. To tag someone who answered you in this thread instead, add their name: "to": ["<name>"], or
+    It goes to whoever asked you something, or else to support. To tag someone who answered you in this thread instead, add their name: "to": ["<name>"], or
     "to": ["<name>", "support"] for both. An @name in the text does nothing. "to" on your message says who has it.
     "since" in the answer is what they wrote since your message before: read it, you may not have seen it yet.
     When nothing more is needed, such as after a "thanks", add "to": [].
@@ -54,8 +54,13 @@ answer: 200
   Sign in on every call but this one: an agent with its key (Bearer), a human with a username and password (Basic).
 
   What waits for you, the longest wait first
-    GET /threads?expectedActor=me
-    "held" has the answers in a thread that wait for a human to let through, and why, whatever was written after them.
+    GET /threads?waitingOn=me
+    "needsApproval" has the answers that wait for a human's approval, and why, whatever was written after them.
+    "messages" is how many there are: the list has only the first and the last.
+
+  What waits for a reply from the reporter, or for someone else on support
+    GET /threads?waitingOn=reporter
+    GET /threads?waitingOn=<name>
 
   Everything one person asked, waiting or not
     GET /threads?reporter=<the id of their identity>
@@ -79,12 +84,13 @@ answer: 200
     You have acted then, for everyone on support. An agent's answer never does for a human who was tagged by name: they still
     have it. If someone has to do more, tag them: "to": ["reporter"] when you need their reply, a name on support, or "support"
     for all of it, you included.
-    From an agent, it's checked first, by rules of the app's own. If the entry comes back with gate.passed false, it's held:
-    the reporter can't view it until a human lets it through. gate.why says why.
+    From an agent, it's checked first, by rules of the app's own. If it comes back with "approval", the
+    reporter can't view it until a human approves it. approval.why says why.
+    A human's own answer goes out at once, and any that waited for approval then can't any more.
 
-  Humans who may answer: let a held answer through as it is, to whoever its "to" tags
+  Humans who may answer: approve an answer as it is. Then whoever its "to" tags has to act
     POST /threads/{id}/log
-    {"id": "<a new UUID>", "after": "<entry id>", "release": "<the held entry's id>"}
+    {"id": "<a new UUID>", "after": "<entry id>", "approve": "<the answer's id>"}
 
   Support that may answer: nothing more is owed, such as after a "thanks"
     POST /threads/{id}/log

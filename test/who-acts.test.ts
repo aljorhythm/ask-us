@@ -6,7 +6,7 @@ import { addHuman, addKey, support } from "../src/callers.ts";
 import { handler } from "../src/http.ts";
 import { testDb } from "./db.ts";
 
-const Kept = z.object({ entry: z.looseObject({ expectedActors: z.array(z.object({ type: z.string(), name: z.string().optional() })).optional() }) });
+const Kept = z.object({ entry: z.looseObject({ waitingOn: z.array(z.string()).optional() }) });
 const Failed = z.object({ error: z.object({ code: z.string() }) });
 const Started = z.object({ thread: z.object({ id: z.string() }) });
 const Listed = z.object({ threads: z.array(z.object({ id: z.string() })) });
@@ -35,14 +35,14 @@ async function started() {
   return { first: id, thread: Started.parse((await call(mina, "/threads", { id, text: "Thanks!" })).body).thread.id };
 }
 const write = (who: Record<string, string>, thread: string, entry: object) => call(who, `/threads/${thread}/log`, { id: randomUUID(), ...entry });
-const waits = async (who: Record<string, string>, thread: string) => Listed.parse((await call(who, "/threads?expectedActor=me")).body).threads.some((t) => t.id === thread);
+const waits = async (who: Record<string, string>, thread: string) => Listed.parse((await call(who, "/threads?waitingOn=me")).body).threads.some((t) => t.id === thread);
 const last = async (thread: string) => z.object({ thread: z.object({ log: z.array(z.object({ id: z.string() })) }) }).parse((await call(sam, `/threads/${thread}`)).body).thread.log.at(-1)?.id;
 const refused = (r: { status: number; body: unknown }) => [r.status, Failed.parse(r.body).error.code];
 
 test("support that may answer says nothing is owed, and nobody has the thread to do", async () => {
   const { first, thread } = await started();
   const kept = await write(sam, thread, { after: first, to: [] });
-  expect([kept.status, Kept.parse(kept.body).entry.expectedActors]).toEqual([201, []]);
+  expect([kept.status, Kept.parse(kept.body).entry.waitingOn]).toEqual([201, []]);
   for (const who of [helper, sam]) expect(await waits(who, thread)).toBe(false);
 });
 
@@ -106,7 +106,7 @@ describe("tagging who should act", () => {
     await write(helper, thread, { id: held, after: note, text: "Our bug, sorry.", view: toAll });
     for (const name of ["sam", "helper"]) expect(message(await write(mina, thread, { text: "x", to: [name] }))).toBe(message(start));
     // What sam lets through is helper's answer.
-    await write(sam, thread, { after: held, release: held });
+    await write(sam, thread, { after: held, approve: held });
     expect(message(await write(mina, thread, { text: "x", to: ["sam"] }))).toContain('are "support", "helper".');
     await write(mina, thread, { text: "When?", to: ["helper"] });
     expect(await whoWaits(thread)).toEqual(["helper"]);
@@ -133,7 +133,7 @@ describe("tagging who should act", () => {
   test("support asks the reporter something, or one of its own by name", async () => {
     const { first, thread } = await started();
     const asked = Kept.parse((await write(sam, thread, { after: first, text: "Which browser?", view: toAll, to: ["reporter", "trusted"] })).body).entry;
-    expect(asked.expectedActors).toEqual([{ type: "reporter" }, { type: "agent support", name: "trusted" }]);
+    expect(asked.waitingOn).toEqual(["reporter", "trusted"]);
     expect(await whoWaits(thread)).toEqual(["trusted"]);
     await write(trusted, thread, { text: "Look at this?", to: ["helper"] });
     expect(await whoWaits(thread)).toEqual(["helper"]);
@@ -153,7 +153,7 @@ describe("tagging who should act", () => {
     for (const to of [["reporter"], []]) {
       const { first, thread } = await started();
       const kept = Kept.parse((await write(helper, thread, { after: first, text: "By Friday.", view: toAll, to })).body).entry;
-      expect(kept.expectedActors).toEqual([{ type: "human support" }]);
+      expect(kept.waitingOn).toEqual(["human"]);
     }
   });
 
@@ -163,8 +163,8 @@ describe("tagging who should act", () => {
     const draft = await write(helper, thread, { id: held, after: first, text: "By Friday. Which format?", view: toAll, to: ["reporter", "trusted", "support"] });
     expect(z.object({ entry: z.object({ to: z.array(z.string()) }) }).parse(draft.body).entry.to).toEqual(["reporter", "trusted", "support"]);
     expect(await whoWaits(thread)).toEqual(["sam"]);
-    const out = Kept.parse((await write(sam, thread, { after: held, release: held })).body).entry;
-    expect(out.expectedActors).toEqual([{ type: "reporter" }, { type: "agent support", name: "trusted" }, { type: "agent support" }, { type: "human support" }]);
+    const out = Kept.parse((await write(sam, thread, { after: held, approve: held })).body).entry;
+    expect(out.waitingOn).toEqual(["reporter", "trusted", "support"]);
     expect(JSON.stringify((await call(mina, `/threads/${thread}`)).body)).not.toContain("trusted");
   });
 
@@ -199,6 +199,44 @@ describe("tagging who should act", () => {
   });
 });
 
+describe("a reply to a question", () => {
+  const on = async (thread: string) => z.object({ thread: z.object({ waitingOn: z.array(z.string()) }) }).parse((await call(sam, `/threads/${thread}`)).body).thread.waitingOn;
+
+  test("goes to whoever asked, unless it tags someone, and the next one to support", async () => {
+    const { first, thread } = await started();
+    await write(sam, thread, { after: first, text: "Which colours?", view: toAll, to: ["reporter"] });
+    const reply = z.object({ entry: z.object({ to: z.array(z.string()) }) }).parse((await write(mina, thread, { text: "Red and green." })).body).entry;
+    expect([reply.to, await on(thread)]).toEqual([["sam"], ["sam"]]);
+    await write(sam, thread, { after: await last(thread), text: "Noted.", view: toAll });
+    await write(mina, thread, { text: "One more thing." });
+    expect(await on(thread)).toEqual(["support"]);
+    await write(sam, thread, { after: await last(thread), text: "Which?", view: toAll, to: ["reporter"] });
+    await write(mina, thread, { text: "Anyone else there?", to: ["support"] });
+    expect(await on(thread)).toEqual(["support"]);
+  });
+
+  test("goes to the agent whose question a human approved", async () => {
+    const { first, thread } = await started();
+    const asked = randomUUID();
+    await write(helper, thread, { id: asked, after: first, text: "Which browser?", view: toAll, to: ["reporter"] });
+    await write(sam, thread, { after: asked, approve: asked });
+    await write(mina, thread, { text: "Firefox." });
+    expect(await on(thread)).toEqual(["helper"]);
+  });
+});
+
+test("support lists what waits on the reporter, or on someone by name", async () => {
+  const { first, thread } = await started();
+  const list = async (on: string) => Listed.parse((await call(sam, `/threads?waitingOn=${on}`)).body).threads.some((t) => t.id === thread);
+  const all = async () => [await list("reporter"), await list("trusted"), await list("helper"), await list("sam")];
+  expect(await all()).toEqual([false, false, false, false]);
+  await write(sam, thread, { after: first, text: "Which one?", view: toAll, to: ["reporter", "trusted"] });
+  expect(await all()).toEqual([true, true, false, false]);
+  const wrong = await call(sam, "/threads?waitingOn=nobody");
+  expect([refused(wrong), JSON.stringify(wrong.body)]).toEqual([[400, "invalid"], expect.stringContaining("helper, sam, trusted")]);
+  expect(refused(await call(mina, "/threads?waitingOn=reporter"))).toEqual([400, "invalid"]);
+});
+
 describe("what the reporter is told", () => {
   const Told = z.object({ entry: z.object({ id: z.string(), to: z.array(z.string()) }), since: z.array(z.object({ text: z.string().optional() })) });
   const Read = z.object({ thread: z.object({ log: z.array(z.object({ text: z.string().optional(), to: z.array(z.string()).optional() })) }) });
@@ -226,6 +264,13 @@ describe("what the reporter is told", () => {
     expect(Told.parse((await write(mina, thread, { text: "Hello?" })).body).since).toEqual([]);
     expect(first).not.toBe(more.id);
   });
+});
+
+test("a list says how many messages its reader can view", async () => {
+  const { thread } = await started();
+  await write(sam, thread, { text: "Private." });
+  const count = async (who: Record<string, string>) => z.object({ threads: z.array(z.object({ id: z.string(), messages: z.number() })) }).parse((await call(who, "/threads?sortBy=latestLastLog")).body).threads.find((t) => t.id === thread)?.messages;
+  expect([await count(sam), await count(mina)]).toEqual([2, 1]);
 });
 
 test("a list shows what was said last, and not that nothing more is needed", async () => {

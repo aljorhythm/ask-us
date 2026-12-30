@@ -4,7 +4,7 @@ import { Failure } from "./failure.ts";
 
 /** Which threads to list. */
 export const Filter = z.strictObject({
-  expectedActor: z.literal("me").optional().describe("Only threads that expect whoever is asking: what waits for them. For support only. Left out, every thread the caller may view."),
+  waitingOn: z.string().optional().describe("Only threads that wait on someone: `me`, `reporter` for those where support asked for a reply, or a name on support. For support only. Left out, every thread the caller may view."),
   news: z.literal("true").optional().describe("Only threads where someone wrote since the reporter last did. For a reporter only."),
   reporter: z.string().optional().describe("Only this reporter's, by the app's id for them. For support only: a reporter gets their own, and is refused if they send it."),
   limit: z.coerce.number().int().min(1).max(100).default(100),
@@ -12,12 +12,12 @@ export const Filter = z.strictObject({
 });
 export type Filter = z.infer<typeof Filter>;
 
-const ReportersFilter = Filter.omit({ expectedActor: true, reporter: true });
+const ReportersFilter = Filter.omit({ waitingOn: true, reporter: true });
 const SupportsFilter = Filter.omit({ news: true });
 
 export function parseFilter(params: URLSearchParams, reader: Actor): Filter {
   const isReporter = reader.type === "reporter";
   const parsed = (isReporter ? ReportersFilter : SupportsFilter).safeParse(Object.fromEntries(params));
-  if (!parsed.success) throw new Failure("invalid", `Use ${isReporter ? "news=true" : "expectedActor=me, reporter"}, limit (1 to 100) and sortBy (earliestLastLog or latestLastLog).`);
+  if (!parsed.success) throw new Failure("invalid", `Use ${isReporter ? "news=true" : "waitingOn (me, reporter, or a name on support), reporter (an id)"}, limit (1 to 100) and sortBy (earliestLastLog or latestLastLog).`);
   return parsed.data;
 }

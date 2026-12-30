@@ -24,7 +24,7 @@ answer: 201
         to: [support]
 ```
 
-**Next in t1:** support
+**Waiting on, in t1:** support
 
 ## The agent doesn't know, and asks
 
@@ -42,10 +42,10 @@ answer: 201
     text: "Is there a backup?"
     view: [agent support, human support]
     to: [Sam]
-    expectedActors: [Sam (human support)]
+    waitingOn: [Sam]
 ```
 
-**Next in t1:** Sam
+**Waiting on, in t1:** Sam
 
 ## Sam tells the agent
 
@@ -63,10 +63,10 @@ answer: 201
     text: "No, there isn't."
     view: [agent support, human support]
     to: [helper]
-    expectedActors: [helper (agent support)]
+    waitingOn: [helper]
 ```
 
-**Next in t1:** helper
+**Waiting on, in t1:** helper
 
 ## The agent answers Mina
 
@@ -84,12 +84,10 @@ answer: 201
     actor: helper (agent support)
     text: "Sorry, deleting can't be undone."
     view: [reporter, agent support, human support]
-    expectedActors: []
-    gate:
-      passed: true
+    waitingOn: []
 ```
 
-**Next in t1:** nobody
+**Waiting on, in t1:** nobody
 
 ## What each of them sees of t1
 

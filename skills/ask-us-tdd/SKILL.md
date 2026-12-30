@@ -15,7 +15,7 @@ Any change in `src/`. Not for docs, work items or config: verify those by runnin
 
 Use the lowest level that can show the behaviour.
 
-- **A rule** (who may view, who is next, what the gate does): a plain function and a plain test, with no database.
+- **A rule** (who may view, who it waits on, what needs approval): a plain function and a plain test, with no database.
 - **The store:** against a real Postgres in memory (PGlite), never a mocked query.
 - **The HTTP API:** a request in and a response out, with no port. What a caller must not see is tested here.
 

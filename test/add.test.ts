@@ -36,6 +36,7 @@ describe("ask-us add", () => {
     [["human", "a:b"], /colon/],
     [["agent", "support"], /Nobody can be named support/],
     [["human", "reporter"], /Nobody can be named reporter/],
+    [["human", "me"], /Nobody can be named me/],
   ])("%j is refused, saying why", async (args, why) => {
     await expect(add(sql, args, typed("long enough"))).rejects.toThrow(why);
   });

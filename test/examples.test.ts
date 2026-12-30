@@ -51,23 +51,23 @@ example("1-ask-and-answer", "Mina asks, and gets an answer", "The whole way roun
   await x.sees("t1", "Mina", "Sam");
 });
 
-example("2-held-and-released", "An answer is held, and a human lets it through", "The app's check stops an agent's promise. Sam stands by it.", async (x) => {
+example("2-approved", "An answer needs approval, and a human approves it", "The app's check stops an agent's promise. Sam stands by it.", async (x) => {
   await x.step("Mina", "Mina asks", "POST /ask-us/threads", { id: "e1", text: "Can I get my data into a spreadsheet?" });
-  await x.step("helper", "The agent asks Mina something, and promises a day: it's held, for Sam", "POST /threads/t1/log", { id: "e2", after: "e1", text: "It will be there by Friday. Which format do you need?", view: all, to: ["reporter"] });
+  await x.step("helper", "The agent asks Mina something, and promises a day: it needs a human's approval", "POST /threads/t1/log", { id: "e2", after: "e1", text: "It will be there by Friday. Which format do you need?", view: all, to: ["reporter"] });
   await x.step("helper", "It tells Sam why", "POST /threads/t1/log", { id: "e3", text: "Sam: is Friday right?" });
   await x.step("Mina", "Mina sees nothing of it", "GET /ask-us/threads/t1");
-  await x.step("Sam", "Sam reads it, with what is held", "GET /threads/t1");
-  await x.step("Sam", "And lets it through, as it is. Now Mina is expected, as the agent wanted", "POST /threads/t1/log", { id: "e4", after: "e3", release: "e2" });
+  await x.step("Sam", "Sam reads it, with what needs approval", "GET /threads/t1");
+  await x.step("Sam", "And approves it, as it is. Now it waits on Mina, as the agent wanted", "POST /threads/t1/log", { id: "e4", after: "e3", approve: "e2" });
   await x.step("Mina", "It's Mina's news", "GET /ask-us/threads/t1");
   await x.step("Mina", "And Mina answers", "POST /ask-us/threads/t1/log", { id: "e5", text: "CSV, please." });
   await x.sees("t1", "Mina", "Sam");
 });
 
-example("3-held-and-replaced", "An answer is held, and a human writes their own", "Sam doesn't stand by it. The old one can't go out any more.", async (x) => {
+example("3-replaced", "An answer needs approval, and a human writes their own", "Sam doesn't stand by it. The old one can't go out any more.", async (x) => {
   await x.step("Mina", "Mina asks", "POST /ask-us/threads", { id: "e1", text: "Can I get my data into a spreadsheet?" });
-  await x.step("helper", "The agent promises a day, and it's held", "POST /threads/t1/log", { id: "e2", after: "e1", text: "It will be there by Friday.", view: all });
+  await x.step("helper", "The agent promises a day, so it needs approval", "POST /threads/t1/log", { id: "e2", after: "e1", text: "It will be there by Friday.", view: all });
   await x.step("Sam", "Sam answers instead", "POST /threads/t1/log", { id: "e3", after: "e2", text: "Not today, and I have no date for it.", view: all });
-  await x.step("Sam", "Later, Sam lets the old one through by accident", "POST /threads/t1/log", { id: "e4", after: "e3", release: "e2" });
+  await x.step("Sam", "Later, Sam approves the old one by accident", "POST /threads/t1/log", { id: "e4", after: "e3", approve: "e2" });
   await x.sees("t1", "Mina", "Sam");
 });
 
@@ -128,10 +128,10 @@ example("8-supports-mistakes", "What goes wrong on support's side", "Nobody answ
   await x.step("Mina", "Mina adds to it, while Sam is writing", "POST /ask-us/threads/t1/log", { id: "e2", text: "Never mind, it's back." });
   await x.step("Sam", "Sam answers what was there before", "POST /threads/t1/log", { id: "e3", after: "e1", text: "Which chart?", view: all });
   await x.step("Sam", "Without saying what was read", "POST /threads/t1/log", { id: "e3", text: "Which chart?", view: all });
-  await x.step("helper", "An agent's answer is held", "POST /threads/t1/log", { id: "e3", after: "e2", text: "It won't happen after Friday.", view: all });
-  await x.step("helper", "It tries to let it through itself", "POST /threads/t1/log", { id: "e4", after: "e3", release: "e3" });
+  await x.step("helper", "An agent's answer needs approval", "POST /threads/t1/log", { id: "e3", after: "e2", text: "It won't happen after Friday.", view: all });
+  await x.step("helper", "It tries to approve it itself", "POST /threads/t1/log", { id: "e4", after: "e3", approve: "e3" });
   await x.step("helper", "Or to reword it", "POST /threads/t1/log", { id: "e4", after: "e3", text: "It won't happen again.", view: all });
-  await x.step("Sam", "Sam lets through something that isn't held", "POST /threads/t1/log", { id: "e5", after: "e4", release: "e2" });
+  await x.step("Sam", "Sam approves something that didn't need it", "POST /threads/t1/log", { id: "e5", after: "e4", approve: "e2" });
   await x.step("Sam", "Calling Mina with something she can't see", "POST /threads/t1/log", { id: "e5", text: "Which chart?", to: ["reporter"] });
   await x.step("Sam", "A thread that isn't there", "GET /threads/t9");
   await x.step("Sam, mistyping", "The wrong password", "GET /threads");

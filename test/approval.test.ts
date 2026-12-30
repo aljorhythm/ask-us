@@ -8,7 +8,7 @@ import { handler } from "../src/http.ts";
 import type { Sql } from "../src/sql.ts";
 import { testDb } from "./db.ts";
 
-const EntryOut = z.looseObject({ id: z.string(), at: z.string(), text: z.string().optional(), actor: z.looseObject({ name: z.string().optional(), type: z.string() }), gate: z.object({ passed: z.boolean(), why: z.string().optional() }).optional(), release: z.string().optional() });
+const EntryOut = z.looseObject({ id: z.string(), at: z.string(), text: z.string().optional(), actor: z.looseObject({ name: z.string().optional(), type: z.string() }), approval: z.object({ neededFrom: z.string(), why: z.string().optional(), by: z.string().optional(), at: z.string().optional() }).optional(), release: z.string().optional() });
 const Kept = z.object({ entry: EntryOut });
 const Failed = z.object({ error: z.object({ code: z.string() }) });
 const One = z.object({ thread: z.object({ id: z.string(), log: z.array(EntryOut) }) });
@@ -50,7 +50,7 @@ async function started() {
 const write = (who: Headers_, thread: string, entry: object) => call(who, `/threads/${thread}/log`, { id: randomUUID(), ...entry });
 const answer = async (who: Headers_, thread: string, after: string, text: string) => Kept.parse((await write(who, thread, { after, text, view: toAll })).body).entry;
 const log = async (who: Headers_, thread: string) => One.parse((await call(who, `/threads/${thread}`)).body).thread.log;
-const news = async (who: Headers_) => Listed.parse((await call(who, `/threads?${who === mina ? "news=true" : "expectedActor=me"}`)).body).threads;
+const news = async (who: Headers_) => Listed.parse((await call(who, `/threads?${who === mina ? "news=true" : "waitingOn=me"}`)).body).threads;
 const refused = (r: { status: number; body: unknown }) => [r.status, Failed.parse(r.body).error.code];
 
 /** A thread where helper's answer is held. */
@@ -63,13 +63,13 @@ async function heldThread() {
 describe("the check", () => {
   test("an agent's answer that passes goes to the reporter", async () => {
     const { first, thread } = await started();
-    expect((await answer(helper, thread, first, "Click Export.")).gate).toEqual({ passed: true });
+    expect((await answer(helper, thread, first, "Click Export.")).approval).toBeUndefined();
     expect((await news(mina))[0]?.last.text).toBe("Click Export.");
   });
 
   test("one that doesn't is held, saying why, and only support knows", async () => {
     const { thread, held } = await heldThread();
-    expect(held.gate).toEqual({ passed: false, why: "promises a date" });
+    expect(held.approval).toEqual({ neededFrom: "human", why: "promises a date" });
     expect(await news(mina)).toEqual([]);
     expect(await log(mina, thread)).toHaveLength(1);
     expect((await news(sam)).map((t) => t.id)).toContain(thread);
@@ -96,16 +96,16 @@ describe("the check", () => {
     const { first, thread } = await started();
     await write(helper, thread, { text: "a remark" });
     const last = (await log(helper, thread)).at(-1)?.id ?? first;
-    expect((await answer(untrusted, thread, last, "Click Export.")).gate?.passed).toBe(false);
+    expect((await answer(untrusted, thread, last, "Click Export.")).approval).toBeDefined();
     const held = (await log(sam, thread)).at(-1)?.id ?? first;
-    expect((await answer(sam, thread, held, "Click Export.")).gate?.passed).toBe(true);
+    expect((await answer(sam, thread, held, "Click Export.")).approval).toBeUndefined();
     expect(asked).toBe(0);
   });
 
   test("with no check, an agent's answer is held", async () => {
     const { first, thread } = await started();
     const kept = await call(helper, `/threads/${thread}/log`, { id: randomUUID(), after: first, text: "Click Export.", view: toAll }, handler(sql));
-    expect(Kept.parse(kept.body).entry.gate?.passed).toBe(false);
+    expect(Kept.parse(kept.body).entry.approval).toBeDefined();
   });
 
   test("the reporter can write while it runs, and the answer is refused as out of date", async () => {
@@ -144,25 +144,25 @@ describe("while one is waiting", () => {
   test("an agent can't reword it until it passes, and a word from a human ends that", async () => {
     const { thread, held } = await heldThread();
     const again = await answer(helper, thread, held.id, "Fixed soon.");
-    expect(again.gate).toEqual({ passed: false, why: "an earlier answer is waiting for a human" });
+    expect(again.approval).toEqual({ neededFrom: "human", why: "an earlier answer waits for approval" });
 
     const back = Kept.parse((await write(sam, thread, { text: "No dates, please." })).body).entry;
-    expect((await answer(helper, thread, back.id, "Fixed soon.")).gate).toEqual({ passed: true });
+    expect((await answer(helper, thread, back.id, "Fixed soon.")).approval).toBeUndefined();
   });
 
   test("the reporter writing doesn't end it", async () => {
     const { thread } = await heldThread();
     const more = Kept.parse((await write(mina, thread, { text: "Any news?" })).body).entry;
-    expect((await answer(helper, thread, more.id, "Fixed soon.")).gate?.passed).toBe(false);
+    expect((await answer(helper, thread, more.id, "Fixed soon.")).approval).toBeDefined();
   });
 });
 
-describe("releasing", () => {
-  test("the reporter gets it as its writer wrote it, after what they said meanwhile, at the time of the release", async () => {
+describe("approving", () => {
+  test("the reporter gets it as its writer wrote it, after what they said meanwhile, at the time it was approved", async () => {
     const { thread, held } = await heldThread();
     const more = Kept.parse((await write(mina, thread, { text: "Any news?" })).body).entry;
-    const release = Kept.parse((await write(sam, thread, { after: more.id, release: held.id })).body).entry;
-    expect(release.release).toBe(held.id);
+    const release = Kept.parse((await write(sam, thread, { after: more.id, approve: held.id })).body).entry;
+    expect(release.approves).toMatchObject({ id: held.id });
 
     const seen = await log(mina, thread);
     expect(seen.map((e) => [e.actor.name, e.text])).toEqual([["Mina", "My chart is empty."], ["Mina", "Any news?"], ["helper", "Fixed by Friday."]]);
@@ -174,48 +174,48 @@ describe("releasing", () => {
 
   test("a thread with a release in it is deleted with the rest", async () => {
     const { thread, held } = await heldThread();
-    await write(sam, thread, { after: held.id, release: held.id });
+    await write(sam, thread, { after: held.id, approve: held.id });
     expect((await handle(new Request("http://ask-us.test/reporter", { method: "DELETE", headers: mina }))).status).toBe(204);
     expect((await call(sam, `/threads/${thread}`)).status).toBe(404);
   });
 
   test("another reporter still can't reach it", async () => {
     const { thread, held } = await heldThread();
-    await write(sam, thread, { after: held.id, release: held.id });
+    await write(sam, thread, { after: held.id, approve: held.id });
     expect(refused(await call({ ...mina, "ask-us-reporter": "id=someone-else" }, `/threads/${thread}`))).toEqual([404, "not_found"]);
   });
 
   test("only a human who may answer can", async () => {
     const { thread, held } = await heldThread();
-    for (const who of [helper, untrusted, kim]) expect(refused(await write(who, thread, { after: held.id, release: held.id }))).toEqual([403, "not_allowed"]);
-    expect(refused(await write(mina, thread, { after: held.id, release: held.id }))).toEqual([400, "invalid"]);
+    for (const who of [helper, untrusted, kim]) expect(refused(await write(who, thread, { after: held.id, approve: held.id }))).toEqual([403, "not_allowed"]);
+    expect(refused(await write(mina, thread, { after: held.id, approve: held.id }))).toEqual([400, "invalid"]);
     expect(await news(mina)).toEqual([]);
   });
 
   test("not over something the human hasn't read", async () => {
     const { thread, held } = await heldThread();
     await write(mina, thread, { text: "Any news?" });
-    expect(refused(await write(sam, thread, { after: held.id, release: held.id }))).toEqual([409, "newer_entry"]);
+    expect(refused(await write(sam, thread, { after: held.id, approve: held.id }))).toEqual([409, "newer_entry"]);
   });
 
   test("only what is held in this thread, and once", async () => {
     const other = await heldThread();
     const { first, thread, held } = await heldThread();
-    for (const release of [first, other.held.id, randomUUID()]) expect(refused(await write(sam, thread, { after: held.id, release }))).toEqual([400, "invalid"]);
-    const done = Kept.parse((await write(sam, thread, { after: held.id, release: held.id })).body).entry;
-    expect(refused(await write(sam, thread, { after: done.id, release: held.id }))).toEqual([400, "invalid"]);
+    for (const release of [first, other.held.id, randomUUID()]) expect(refused(await write(sam, thread, { after: held.id, approve: release }))).toEqual([400, "invalid"]);
+    const done = Kept.parse((await write(sam, thread, { after: held.id, approve: held.id })).body).entry;
+    expect(refused(await write(sam, thread, { after: done.id, approve: held.id }))).toEqual([400, "invalid"]);
   });
 
   test("it says nothing else", async () => {
     const { thread, held } = await heldThread();
-    for (const more of [{ text: "Hi" }, { refs: [] }, { data: {} }, { view: toAll }, { to: [] }]) expect(refused(await write(sam, thread, { after: held.id, release: held.id, ...more }))).toEqual([400, "invalid"]);
+    for (const more of [{ text: "Hi" }, { refs: [] }, { data: {} }, { view: toAll }, { to: [] }]) expect(refused(await write(sam, thread, { after: held.id, approve: held.id, ...more }))).toEqual([400, "invalid"]);
   });
 });
 
-describe("held answers are shown to support, in a list and in the thread", () => {
-  const Held = z.object({ id: z.string(), held: z.array(EntryOut).optional() });
-  const inList = async (who: Headers_, thread: string) => z.object({ threads: z.array(Held) }).parse((await call(who, "/threads?sortBy=latestLastLog")).body).threads.find((t) => t.id === thread)?.held;
-  const inThread = async (who: Headers_, thread: string) => z.object({ thread: Held }).parse((await call(who, `/threads/${thread}`)).body).thread.held;
+describe("answers that need approval are shown to support, in a list and in the thread", () => {
+  const Held = z.object({ id: z.string(), needsApproval: z.array(EntryOut).optional() });
+  const inList = async (who: Headers_, thread: string) => z.object({ threads: z.array(Held) }).parse((await call(who, "/threads?sortBy=latestLastLog")).body).threads.find((t) => t.id === thread)?.needsApproval;
+  const inThread = async (who: Headers_, thread: string) => z.object({ thread: Held }).parse((await call(who, `/threads/${thread}`)).body).thread.needsApproval;
   const both = async (who: Headers_, thread: string) => [await inList(who, thread), await inThread(who, thread)];
 
   test("each one, whatever an agent adds after it, until it's released", async () => {
@@ -224,7 +224,7 @@ describe("held answers are shown to support, in a list and in the thread", () =>
     const note = Kept.parse((await write(helper, thread, { text: "Sam: is it Friday?" })).body).entry;
     expect(await both(sam, thread)).toEqual([[held, second], [held, second]]);
     expect(await both(mina, thread)).toEqual([undefined, undefined]);
-    await write(sam, thread, { after: note.id, release: held.id });
+    await write(sam, thread, { after: note.id, approve: held.id });
     expect(await both(sam, thread)).toEqual([[], []]);
   });
 
@@ -251,7 +251,7 @@ describe("a draft and what became of it", () => {
   test("one that was replaced can't go out any more", async () => {
     const { thread, held } = await heldThread();
     const own = await answer(sam, thread, held.id, "No date yet.");
-    const late = await write(sam, thread, { after: own.id, release: held.id });
+    const late = await write(sam, thread, { after: own.id, approve: held.id });
     expect(refused(late)).toEqual([400, "invalid"]);
     expect(JSON.stringify(late.body)).toContain("answered since");
     expect(await toMina()).toEqual(["My chart is empty.", "No date yet."]);
@@ -260,8 +260,8 @@ describe("a draft and what became of it", () => {
   test("of two, releasing one leaves the other in", async () => {
     const { thread, held } = await heldThread();
     const second = await answer(helper, thread, held.id, "By Friday, or later.");
-    const done = Kept.parse((await write(sam, thread, { after: second.id, release: second.id })).body).entry;
-    expect(refused(await write(sam, thread, { after: done.id, release: held.id }))).toEqual([400, "invalid"]);
+    const done = Kept.parse((await write(sam, thread, { after: second.id, approve: second.id })).body).entry;
+    expect(refused(await write(sam, thread, { after: done.id, approve: held.id }))).toEqual([400, "invalid"]);
     expect(await toMina()).toEqual(["My chart is empty.", "By Friday, or later."]);
   });
 
@@ -269,26 +269,26 @@ describe("a draft and what became of it", () => {
     const { thread } = await heldThread();
     const held = (await log(sam, thread)).at(-1)?.id;
     const word = Kept.parse((await write(kim, thread, { text: "Sam, can this go?" })).body).entry;
-    expect((await write(sam, thread, { after: word.id, release: held })).status).toBe(201);
+    expect((await write(sam, thread, { after: word.id, approve: held })).status).toBe(201);
   });
 
   test("support sees that it went out, and what did, everywhere", async () => {
     const { thread, held } = await heldThread();
     const id = randomUUID();
-    const once = await call(sam, `/threads/${thread}/log`, { id, after: held.id, release: held.id });
+    const once = await call(sam, `/threads/${thread}/log`, { id, after: held.id, approve: held.id });
     const done = Kept.parse(once.body).entry;
-    expect(done).toMatchObject({ release: held.id, released: { actor: held.actor, text: "Fixed by Friday." } });
-    expect(await call(sam, `/threads/${thread}/log`, { id, after: held.id, release: held.id })).toEqual(once);
-    expect((await log(helper, thread)).slice(-2)).toEqual([{ ...held, releasedAt: done.at }, done]);
+    expect(done).toMatchObject({ approves: { id: held.id, actor: held.actor, text: "Fixed by Friday." } });
+    expect(await call(sam, `/threads/${thread}/log`, { id, after: held.id, approve: held.id })).toEqual(once);
+    expect((await log(helper, thread)).slice(-2)).toEqual([{ ...held, approval: { ...held.approval, by: "sam", at: done.at } }, done]);
     const listed = Listed.parse((await call(sam, "/threads?sortBy=latestLastLog")).body).threads.find((t) => t.id === thread);
     expect(listed?.last).toEqual(done);
-    expect(JSON.stringify(await log(mina, thread))).not.toContain("released");
+    expect(JSON.stringify(await log(mina, thread))).not.toMatch(/approv/);
   });
 
   test("support that couldn't view the draft isn't told what it said", async () => {
     const { first, thread } = await started();
     const held = Kept.parse((await write(helper, thread, { after: first, text: "By Friday.", view: [{ type: "reporter" }, { type: "human support" }] })).body).entry;
-    await write(sam, thread, { after: held.id, release: held.id });
+    await write(sam, thread, { after: held.id, approve: held.id });
     const listed = Listed.parse((await call(untrusted, "/threads?sortBy=latestLastLog")).body).threads.find((t) => t.id === thread);
     for (const seen of [await log(untrusted, thread), listed]) expect(JSON.stringify(seen)).not.toContain("Friday");
   });
