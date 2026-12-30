@@ -3,7 +3,8 @@
 When an app can't do what someone needs, their agent has somewhere to take it, and can bring back an answer.
 
 The person's agent says what was needed, in the person's words. On the app's side, support looks into it and answers:
-an agent, a person, or both together. Nobody using the app opens anything new.
+an agent, a person, or both together. An agent can answer by itself, and the app decides which answers a person must
+approve first. Nobody using the app opens anything new.
 
 **Status:** draft. The first loop is built ([how it works](docs/design.md)), and the rest is in [todo/](todo/README.md).
 
@@ -15,6 +16,27 @@ that's the end of it. There is nowhere to say "I needed this".
 It's the same when something is broken, or when a number makes no sense and the docs didn't help. To tell anyone,
 you'd have to stop what you're doing, find a support page, perhaps make another account, and explain it all from the
 start. So most people don't, and the people who make the app never find out.
+
+## An agent answers, a person approves
+
+An agent can answer in minutes, at any hour. It can also promise a date nobody agreed to, or be talked into something by what it
+reads. Checking every answer yourself is safe, and then you're the support team again.
+
+**So the app decides which answers need a person, and only those wait.**
+
+    Mina      My chart is empty.
+    helper    Our bug, sorry. A skipped day draws nothing.            goes out by itself
+    Mina      When will it be fixed?
+    helper    By Friday.                                              needs approval: it promises a date
+    Sam       approves it, writes another answer, or sends it back
+    Mina      hears whatever Sam let out, through the same agent
+
+- **It starts strict.** Until the app says what may go out, every answer from an agent needs a person.
+- **It loosens as you trust it.** The log shows what was approved as it was, so you can see what no longer needs you.
+- **Mina is never told that something is waiting,** only what support decided to say.
+- **No check catches everything.** It's as good as the app's own rules, so an app loosens them one at a time.
+
+It isn't only for agents. A person who may write but not answer, such as someone new, needs approval in the same way.
 
 ## What makes it different
 
@@ -36,7 +58,7 @@ Hear what you'd never have heard, and be able to answer it.
 | --- | --- |
 | Someone's agent says "the app can't do that", and you never know | You get it at that moment, in their words, with what it's about |
 | They have to find a support page and explain it again | Their agent sends it, with their yes |
-| An answer needs a support team | An agent looks into it and drafts, and a person steps in when it matters |
+| An answer needs a support team | An agent looks into it and answers, and a person approves what's risky |
 | A ticket is closed, whether or not it helped | Nothing closes. They answer back in the same place |
 | What to build next is a guess | What's missing or broken most is a question you can ask the log |
 
@@ -49,9 +71,9 @@ One route to add, and it doesn't tangle with your app.
 | Copy your users into another system, and keep them in step | No users to copy: the app says who is asking, on each request |
 | Another vendor holds what your users said | It stays in a database you run |
 | A widget or an SDK in every client | One route on the server, and two tools if the app has a connector |
-| Statuses and workflows to set up | A log that is only added to, and who is expected next |
+| Statuses and workflows to set up | A log that is only added to, and who it's waiting on |
 | Tied to one framework | An HTTP API, with a small TypeScript client if you want it |
-| Support access is all or nothing | Each agent or person may draft, or reply, and the log shows who did what |
+| Support access is all or nothing | Each agent or person may answer, or needs approval, and the log shows who did what |
 
 **What it costs:** one more service to deploy, back up and upgrade for each app.
 
@@ -80,9 +102,9 @@ flowchart LR
 A page or a button in the app can do what the person's agent does, for someone without one.
 
 **Support is a role, not a kind of worker.** An app can have one agent, one person, or several of each on the same
-feedback. Each is known by name, and is allowed to reply or only to draft. An agent starts by only drafting, and the
-app's owner can let it reply when they trust it to. Even then, every reply it writes is checked first, automatically, and
-a risky one is held for a person.
+feedback. Each is known by name, and is allowed to answer or not. What someone who may not writes to the person always needs approval.
+An agent starts that way, and the app's owner can let it answer when they trust it to. Even then, every answer it writes is
+[checked first](#an-agent-answers-a-person-approves).
 
 ## What it's like
 
@@ -184,7 +206,7 @@ What their users need them to know, in the users' own words, already looked into
                        Cause found. Draft: "Our bug, sorry. We're fixing it."
              Missing   Export to a spreadsheet                   2 people
              Unclear   How the weekly score is worked out        3 people
-    Sam      Send the first. I'll answer the second myself.
+    Sam      Approve the first. I'll answer the second myself.
 
 An agent on support reads what comes in, with the product and its code at hand, works out what's going on, and drafts a
 reply or sends it. A person can do any of it instead, or take over halfway: the log shows whoever comes next what has
@@ -197,7 +219,7 @@ The app has product docs and an API reference, and they've already been tried. a
 ## The first version
 
 **It works when** an agent meets something an app can't do, tells the makers with the person's yes, support
-looks into it, and the reply comes back through the same agent.
+looks into it, a person approves the answer if it needs that, and it comes back through the same agent.
 
 Later, not now:
 

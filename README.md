@@ -1,6 +1,7 @@
 # ask-us
 
-**Your users' agents can tell you what your app is missing, and bring your answer back.**
+**Your users' agents can tell you what your app is missing, and bring your answer back. An agent of yours
+can answer, and you decide which answers a person must approve first.**
 
 Someone asks their agent for something your app can't do. Today it ends there, and you never find out. With ask-us, the
 agent sends it to you from inside your app, and your reply comes back through the same agent.
@@ -10,13 +11,34 @@ flowchart LR
   agent["Person's agent"] <--> app["The app"] <--> askus["ask-us"] <--> support["Support: agents and people"]
 ```
 
+## An agent answers, a person approves
+
+```mermaid
+flowchart LR
+  agent["An agent writes an answer"] --> check{"Your app's check"}
+  check -->|passed| out["They get it"]
+  check -->|"a date, a refund, a no, or not sure"| person{"A person"}
+  person -->|approves| out
+  person -->|"writes their own"| out
+  person -->|"sends it back"| agent
+```
+
+- **You decide what needs a person.** The check is a function of yours: plain rules, another agent, or both.
+- **When in doubt, a person looks.** With no check, or one that fails or takes too long, every answer from an agent waits.
+- **An agent can't talk its way past it.** Once one answer waits, so does every other answer from an agent in that conversation, until a
+  human steps in.
+- **It's all in the log:** what was written, why it needed approval, who approved it and when.
+
+[A whole conversation where this happens](docs/examples/2-approved.md), and [how it works](docs/design.md#approval).
+
+## Why have it
+
 **For whoever runs the product:** Hear what you'd never have heard, and be able to answer it.
 
 - **It comes at the moment someone needed it,** in their own words.
 - **Answer where they asked.** The reply comes back through their agent: no support site, no other account.
-- **No support team needed.** An agent can look into it with your code at hand and draft the reply. You decide if it may
-  send.
-- **No tickets to close.** Each conversation knows who is expected next, so what's waiting on you is one list.
+- **No support team needed.** An agent can look into it with your code at hand and write the answer. You step in where it matters.
+- **No tickets to close.** Each conversation knows who it's waiting on, so what's waiting on you is one list.
 
 **For whoever builds it:** One route to add, and it doesn't tangle with your app.
 
@@ -28,7 +50,7 @@ flowchart LR
 [How it differs from what else there is](product.md#what-makes-it-different).
 
 **Status:** the first loop works, over HTTP: an app sends what someone said, support finds it and answers, and the answer
-comes back. An answer from an agent goes through the app's own check, and waits for a human if it doesn't pass. An app adds the
+comes back. An answer from an agent goes through the app's own check, and needs a human's approval if it doesn't pass. An app adds the
 proxy or the client. There is no package to install yet; [development.md](development.md#trying-it) says how to try it.
 
 - [product.md](product.md): what it's like, what agents and people can count on, and the first version.
