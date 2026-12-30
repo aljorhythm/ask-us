@@ -21,9 +21,10 @@ answer: 201
         at: 10:00
         actor: Mina (reporter)
         text: "My chart is empty."
+        to: [support]
 ```
 
-**Next in t1:** agent support
+**Next in t1:** support
 
 ## Not sure it arrived, she sends it again: it's kept once
 
@@ -42,9 +43,10 @@ answer: 201
         at: 10:00
         actor: Mina (reporter)
         text: "My chart is empty."
+        to: [support]
 ```
 
-**Next in t1:** agent support
+**Next in t1:** support
 
 ## The same id with other words
 
@@ -56,7 +58,7 @@ Mina: POST /ask-us/threads
 answer: 409
   error:
     code: id_reused
-    message: "A message with this id was kept already, and this one differs. If it's the same message, there is nothing more to do. If it's another, make a new id."
+    message: "A message with this id was kept already, and this one differs, so nothing changed. If it says the same, there is nothing more to do. To say something else, or to tag someone, make a new id."
 ```
 
 ## A second thread
@@ -76,9 +78,10 @@ answer: 201
         at: 10:01
         actor: Mina (reporter)
         text: "Dark mode?"
+        to: [support]
 ```
 
-**Next in t2:** agent support
+**Next in t2:** support
 
 ## A message for the first thread goes to the second
 
@@ -93,9 +96,11 @@ answer: 201
     at: 10:02
     actor: Mina (reporter)
     text: "I skipped Wednesday."
+    to: [support]
+  since: []
 ```
 
-**Next in t2:** agent support
+**Next in t2:** support
 
 ## Then to the first, with the same id
 

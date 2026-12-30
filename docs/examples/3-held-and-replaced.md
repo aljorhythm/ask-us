@@ -21,9 +21,10 @@ answer: 201
         at: 10:00
         actor: Mina (reporter)
         text: "Can I get my data into a spreadsheet?"
+        to: [support]
 ```
 
-**Next in t1:** agent support
+**Next in t1:** support
 
 ## The agent promises a day, and it's held
 

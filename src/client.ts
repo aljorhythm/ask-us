@@ -17,11 +17,12 @@ const Entry = z.object({
   text: z.string().optional(),
   refs: z.array(z.object({ kind: z.string(), ref: z.string() })).optional(),
   data: z.record(z.string(), z.unknown()).optional(),
+  to: z.array(z.string()).optional(),
 });
 const Listed = z.object({ id: z.string(), news: z.boolean(), first: Entry, last: Entry });
 const Thread = z.object({ id: z.string(), news: z.boolean(), log: z.array(Entry) });
 
-/** An entry, as the reporter is sent it. */
+/** An entry, as the reporter is sent it. `to` is on their own: who has it. */
 export type Entry = z.infer<typeof Entry>;
 /** A thread in a list: its first and last entry. */
 export type Listed = z.infer<typeof Listed>;
@@ -51,13 +52,13 @@ export function askUs(copy: Copy) {
     for(reporter: Reporter) {
       const call = <T>(method: string, path: string, answer: (body: unknown) => T, body?: object) => twice(() => once(copy, reporter, method, path, answer, body));
       return {
-        /** Starts a thread, or adds to one. */
-        send({ id = randomUUID(), thread, ...said }: Message): Promise<Result<{ thread: string; entry: Entry }>> {
+        /** Starts a thread, or adds to one. `since` is what the others wrote since their message before: they may not have read it. */
+        send({ id = randomUUID(), thread, ...said }: Message): Promise<Result<{ thread: string; entry: Entry; since: Entry[] }>> {
           const body = { id, ...said };
-          if (thread !== undefined) return call("POST", `/threads/${encodeURIComponent(thread)}/log`, (kept) => ({ thread, entry: z.object({ entry: Entry }).parse(kept).entry }), body);
+          if (thread !== undefined) return call("POST", `/threads/${encodeURIComponent(thread)}/log`, (kept) => ({ thread, ...z.object({ entry: Entry, since: z.array(Entry) }).parse(kept) }), body);
           return call("POST", "/threads", (kept) => {
             const started = z.object({ thread: Thread }).parse(kept).thread;
-            return { thread: started.id, entry: Entry.parse(started.log.find((e) => e.id === id)) };
+            return { thread: started.id, entry: Entry.parse(started.log.find((e) => e.id === id)), since: [] };
           }, body);
         },
         /** Theirs, the latest first. With `news`, only those where someone wrote since they last did. */

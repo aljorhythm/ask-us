@@ -8,7 +8,7 @@ import { parseFilter } from "./filter.ts";
 import { supportGuide } from "./guide.ts";
 import { description } from "./openapi.ts";
 import type { Sql } from "./sql.ts";
-import { addEntry, forget, listThreads, readThread, startThread, type Someone } from "./store.ts";
+import { addEntry, forget, listSupport, listThreads, readThread, startThread, type Someone } from "./store.ts";
 
 const answer = (status: number, body: unknown) => Response.json(body, { status });
 const failed = (failure: Failure) => answer(failure.status, { error: { code: failure.code, message: failure.message } });
@@ -46,6 +46,7 @@ async function route(sql: Sql, request: Request, { check }: Options): Promise<Re
   const someone = identity(caller, request.headers.get("ask-us-reporter"));
 
   if (at === "GET /threads") return answer(200, await listThreads(sql, someone.actor, parseFilter(url.searchParams, someone.actor)));
+  if (at === "GET /support") return answer(200, { support: await listSupport(sql, someone.actor) });
   if (at === "POST /threads") return answer(201, { thread: await startThread(sql, onlyReporter(someone), parseEntry(await json(request), someone.actor)) });
   if (at === "DELETE /reporter") {
     await forget(sql, onlyReporter(someone).actor);
@@ -55,7 +56,7 @@ async function route(sql: Sql, request: Request, { check }: Options): Promise<Re
   if ((request.method === "GET" && id && !log) || (request.method === "POST" && log)) {
     if (!z.uuid().safeParse(id).success) throw new Failure("not_found", "There is no such thread.");
     if (!log) return answer(200, { thread: await readThread(sql, someone.actor, id) });
-    return answer(201, { entry: await addEntry(sql, someone, id, parseEntry(await json(request), someone.actor), check) });
+    return answer(201, await addEntry(sql, someone, id, parseEntry(await json(request), someone.actor), check));
   }
   throw new Failure("not_found", "There is no such call. GET / says which there are.");
 }

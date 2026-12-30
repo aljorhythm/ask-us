@@ -54,7 +54,7 @@ client covers the app's side of it, always for one reporter:
 
     const mina = askUs({ url, key }).for({ id: "u2", name: "Mina" });
 
-    mina.send({ text, refs, thread, id })      // start a thread, or add to one: { thread, entry }
+    mina.send({ text, refs, thread, id })      // start a thread, or add to one: { thread, entry, since }
     mina.threads({ news: true })               // theirs: the first and last entry of each. news: only where someone wrote since
     mina.thread(id)                            // one, with its whole log
     mina.forget()                              // delete everything of theirs
@@ -63,6 +63,7 @@ Support's side is the API and nothing else, for an agent or a human:
 
     GET  /threads?expectedActor=me             what's waiting
     GET  /threads/:id                          one, with its log
+    GET  /support                              who is on support, to tag by name
     POST /threads/:id/log                      { id, after, view, text, refs, data, release, to }
 
 **The client has no support side on purpose.** An app has no use for it, and how support works, from where and with
@@ -126,7 +127,7 @@ sequenceDiagram
   participant Sam as Sam (human)
   Mina->>App: My chart is empty
   App->>Ask: send, for Mina
-  Note over Ask: expects agent support
+  Note over Ask: expects support
   Helper->>Ask: threads expecting me
   Helper->>Ask: what it found, for support to view
   Helper->>Ask: an answer, for Mina to view
@@ -323,13 +324,13 @@ Feedback can carry references to what it's about. ask-us keeps them and hands th
 The log is the thread, in order. One table holds it, and nothing in it says what sort of entry each one is:
 
     when    actor           text                                          view             expected
-    10:02   Mina (reporter) My chart is empty, but I logged all week.     Mina, support    agent support
-    10:46   helper (agent)  A skipped day makes the chart draw nothing.   support          human support
+    10:02   Mina (reporter) My chart is empty, but I logged all week.     Mina, support    support
+    10:46   helper (agent)  A skipped day makes the chart draw nothing.   support          support (nobody tagged)
     10:47   helper (agent)  Our bug, sorry. Fixed by Friday.              support (held)   human support
     11:15   Sam (human)     Our bug, sorry. We're fixing it.              Mina, support    helper (Sam tagged it)
     15:30   helper (agent)  Fixed. Does it look right now?                Mina, support    Mina (helper tagged her)
-    18:10   Mina (reporter) Yes, thanks!                                  Mina, support    agent support
-    18:40   helper (agent)  She says it's fixed.                          support          human support
+    18:10   Mina (reporter) Yes, thanks!                                  Mina, support    support
+    18:40   helper (agent)  She says it's fixed.                          support          Sam (helper tagged Sam)
     19:05   Sam (human)                                                   support          nobody (Sam said so)
 
 - **Entries are only added,** never changed or removed. A mistake is put right by a new entry.
@@ -412,7 +413,7 @@ flowchart LR
   check -->|"not passed, no answer, or no check"| held
   held --> human["Human support is expected"]
   human -->|"releases it, or writes their own"| shown
-  human -->|"writes back to support"| again["Agent support is expected"]
+  human -->|"writes back, and tags the agent"| again["That agent is expected"]
 ```
 
 - **There is no status for it.** All of it is read from the log:
@@ -443,7 +444,7 @@ They answer with an entry, as with everything else:
     they want to          they write                               expected
     let it through        { after: "e4", release: "e4" }           whoever e4 tags. The reporter can now view it
     say it another way    their own words, to the reporter         nobody, or whoever they tag
-    send it back          "No dates, please", to support           agent support
+    send it back          "No dates, please", tagging helper       helper
 
 ### Releasing
 
@@ -501,21 +502,20 @@ one more thing to set, to keep true and to disagree with the log. So a new need 
 
 It works as a group chat does: you write, you tag who should act, and whoever replies has acted.
 
-    Mina      My chart is empty                                 for support, so helper
-    helper    A skipped day makes the chart draw nothing        between support, so for a human: Sam
+    Mina      My chart is empty                                 support: helper and Sam
+    helper    A skipped day draws nothing      to: ["Sam"]      Sam. Mina can't view this one
     Sam       Fixed, try again                                  to Mina, and needs nothing back: nobody
     Mina      Still empty                      to: ["Sam"]      Sam
 
-After every entry:
+What each kind of entry does:
 
-- **Whoever wrote it has acted,** and isn't expected any more.
-- **Whoever they tagged is expected.**
-- **Everyone else who was expected still is,** until they act. So more than one can be.
-
-An answer to the reporter goes further, and so does saying that nothing more is needed:
-
-- **It acts for everyone on support,** since the reporter has what they were waiting for.
-- **An agent's never acts for a human.** When helper answers, what waits for Sam still does.
+- **The reporter's message** is for support, or for whoever they tag. Whoever on support was still expected stays so.
+- **An answer to the reporter acts for everyone on support,** since the reporter has what they were waiting for. So does saying that
+  nothing more is needed. Then whoever it tags is expected.
+- **An agent's never acts for a human who was tagged by name.** When helper answers, what waits for Sam still does.
+- **A note between support that tags someone hands the thread on.** They are expected in place of whoever wrote it, and of support as a
+  whole. Others who were tagged by name still are.
+- **A note that tags nobody changes nothing,** so writing down a finding never loses a thread.
 
 ### Tagging who should act
 
@@ -531,8 +531,10 @@ An answer to the reporter goes further, and so does saying that nothing more is 
   no name that they haven't seen in the thread.
 - **Only someone who can view the entry can be tagged,** so nobody is asked to act on what they can't see, and an agent's answer
   can't call the reporter past the gate.
-- **`support` is its agents,** who read everything first and call a human when it's needed. With no agents it's the humans.
-  Nobody can be added under the names `support` and `reporter`.
+- **`support` is everyone on it, agents and humans.** Who looks first is for whoever runs it to decide, and not for ask-us: an agent
+  that asks every few minutes will be first anyway. Nobody can be added under the names `support` and `reporter`.
+- **`GET /support` says who is there,** with who is human and who may answer. Reporters can't ask it.
+- **The reporter is sent `to` on their own messages,** so their agent can say who has it. They aren't told who support tagged.
 - **It's a field, and never found in the text.** People paste text with an `@` in it, and quote each other.
 - **A tag stays on whoever was tagged,** also when they're away. Nobody else is brought in by ask-us itself.
 
@@ -542,8 +544,7 @@ When `to` is left out, nothing is lost:
     a reporter's message                    support
     an answer the reporter can view         nobody: it needs nothing back
     an answer that is held                  a human. Its own tags count once it's released
-    between support, by an agent            a human
-    between support, by a human             an agent
+    between support                         whoever it was for already
 
 ### Nothing more is needed
 
@@ -565,6 +566,9 @@ An empty `to` is for the end of a conversation, such as "Thanks!":
 marked as read. It's apart from who is expected: Sam can answer and be done, and Mina still hears about it.
 
 An agent that remembers nothing can come across the same answer twice. Its time says how old it is.
+
+**Writing gives back what they may have missed.** Sam can answer just before Mina's agent adds something, and then it isn't news any
+more. So what comes back from adding to a thread has `since`: what the others wrote since the reporter's message before.
 
 ### What follows from it
 
@@ -786,6 +790,7 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
     see only what's theirs                 every call                              threads.reporter_id, entries.view  yes
     find what's waiting on support         GET /threads?expectedActor=me           the last entry's expectedActors    yes
     look up a reporter                     GET /threads?reporter=u2                threads.reporter_id                yes
+    see who there is to tag                GET /support                            callers                            yes
     write between support                  POST /threads/:id/log                   entries.view                       yes
     answer the reporter                    POST /threads/:id/log, with view        entries.view, gate; callers.shows  yes
     hold a risky answer, saying why        the same call: ask-us decides           entries.gate                       yes
@@ -801,9 +806,10 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
 
     call                      a reporter, through the app     support      answers with
     POST   /threads           start one                       -            201 { thread: Thread }
-    POST   /threads/:id/log   add to theirs                   add to any   201 { entry: Entry }
+    POST   /threads/:id/log   add to theirs                   add to any   201 { entry: Entry }, and since: Entry[] for a reporter
     GET    /threads           theirs                          all          200 { threads: Listed[], more: boolean }
     GET    /threads/:id       one of theirs                   any          200 { thread: Thread }
+    GET    /support           -                               any          200 { support: { name, type, mayAnswer }[] }
     DELETE /reporter          the app's own code only         -            204, and nothing in it
     GET    /                  anyone, with no credentials                  200, how support uses it, in short, as text
     GET    /health            anyone, with no credentials                  200 { ok: true }
@@ -812,8 +818,8 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
 `Thread`, `Listed` and `Entry` are the types in [The interface](#the-interface). A `-` is refused as `not_allowed`.
 
 - **`GET /threads/:id` gives the whole log:** every entry the caller may view, in order.
-- **`GET /threads` gives each thread's first and last entry,** out of those, with its reporter and who is expected next. A
-  list of 100 stays small, and still says what was asked and where it stands. `more` says whether there are others beyond
+- **`GET /threads` gives each thread's first and last entry,** out of those that say something, with its reporter and
+  who is expected next. A list of 100 stays small, and still says what was asked and where it stands. `more` says whether there are others beyond
   it. Its parameters are in [Finding work](#finding-work).
 - **The person's words come as they said them.** They are never asked to pick a category, and ask-us never asks for an
   email address.
@@ -857,7 +863,9 @@ The entry as it was kept, with what ask-us worked out:
 
     field                                support is sent it     a reporter is sent it
     id, at, actor, text, refs, data      yes                    yes
-    view, to, gate, release/released(At)  yes                    never
+    view, gate, release, released(At)    yes                    never
+    to                                   yes                    on their own
+    since, beside the entry              never                  yes: what the others wrote since their message before
     expectedActors, on an entry          yes                    never
     expectedActors, on a thread          yes                    never
     news, on a thread                    never                  yes: whether someone wrote since they last did

@@ -3,10 +3,10 @@ import { z } from "zod";
 import { covers, matchesAny, sameIdentity, type Actor, type Match, type Tagged } from "./actor.ts";
 import { support } from "./callers.ts";
 import { verdict, type Check, type Verdict } from "./check.ts";
-import { Entry, Expected, sent, shown, Thread, turn, type NewEntry } from "./entry.ts";
+import { Entry, Expected, Matcher, sent, shown, Thread, turn, type NewEntry } from "./entry.ts";
 import { Failure } from "./failure.ts";
 import type { Filter } from "./filter.ts";
-import { expectedAfter } from "./expected.ts";
+import { expectedAfter, support as all } from "./expected.ts";
 import type { Query, Sql } from "./sql.ts";
 
 const reporter: Match = { type: "reporter" };
@@ -35,7 +35,8 @@ export async function addEntry(sql: Sql, writer: Someone, threadId: string, entr
     await reach(tx, writer.actor, threadId, "FOR UPDATE"); // one writer at a time, so entries have one order
     const again = await earlier(tx, writer.actor, entry, threadId);
     const log = await readLog(tx, threadId);
-    return sent(again?.entry ?? (await append(tx, writer, threadId, log, entry, checked)), writer.actor, log.filter(canView(writer.actor)));
+    const kept = again?.entry ?? (await append(tx, writer, threadId, log, entry, checked));
+    return { entry: sent(kept, writer.actor, log.filter(canView(writer.actor))), ...(writer.actor.type === "reporter" && { since: sinceTheirs(writer.actor, log, kept) }) };
   });
 }
 
@@ -54,9 +55,11 @@ export async function readThread(sql: Query, reader: Actor, id: string) {
   return whole(sql, reader, id);
 }
 
-/** Threads with the first and last entry their reader can view, by the time of that last one, and whether there are more. */
+/** Threads with the first and last entry their reader can view that says something, by the time of the last, and whether there are more. */
 export async function listThreads(sql: Query, reader: Actor, filter: Filter) {
   const viewable = "(ask_us.matches(e.view, $1, $2::jsonb) OR e.actor->'identity' = $2::jsonb OR ($1 = 'reporter' AND e.release IS NOT NULL))";
+  // Not one that only says who is expected: it would hide what was said last.
+  const saysSomething = "(e.text IS NOT NULL OR e.refs IS NOT NULL OR e.data IS NOT NULL OR e.release IS NOT NULL)";
   // As in heldNow.
   const held = `SELECT to_json(e) FROM ask_us.entries e WHERE e.thread = t.id AND e.gate->>'passed' = 'false' AND ${viewable}
     AND NOT EXISTS (SELECT 1 FROM ask_us.entries h WHERE h.thread = t.id AND h.n > e.n AND h.actor->>'type' = 'human support') ORDER BY e.n`;
@@ -65,7 +68,7 @@ export async function listThreads(sql: Query, reader: Actor, filter: Filter) {
      FROM ask_us.threads t
      CROSS JOIN LATERAL (SELECT e.expected_actors FROM ask_us.entries e WHERE e.thread = t.id ORDER BY e.n DESC LIMIT 1) now_
      CROSS JOIN LATERAL (SELECT e.* FROM ask_us.entries e WHERE e.thread = t.id AND ${viewable} ORDER BY e.n LIMIT 1) first_
-     CROSS JOIN LATERAL (SELECT e.* FROM ask_us.entries e WHERE e.thread = t.id AND ${viewable} ORDER BY e.n DESC LIMIT 1) last_
+     CROSS JOIN LATERAL (SELECT e.* FROM ask_us.entries e WHERE e.thread = t.id AND ${viewable} AND ${saysSomething} ORDER BY e.n DESC LIMIT 1) last_
      WHERE ($3::text IS NULL OR t.reporter_id = $3) AND (NOT $4::boolean OR ask_us.matches(now_.expected_actors, $1, $2::jsonb))
        AND (NOT $6::boolean OR last_.actor->>'type' <> 'reporter')
      ORDER BY last_.at ${filter.sortBy === "earliestLastLog" ? "ASC" : "DESC"}, t.id
@@ -117,6 +120,13 @@ function seenBy(reader: Actor, log: Entry[]): Entry[] {
   return log.filter((e) => canView(reader)(e) || e.release).map((e) => asReleased(e, log));
 }
 
+/** What the others wrote since the reporter's message before this one, which they may not have read. */
+function sinceTheirs(reporter: Actor, log: Entry[], kept: Entry) {
+  const at = log.findIndex((e) => e.id === kept.id);
+  const before = seenBy(reporter, at < 0 ? log : log.slice(0, at));
+  return before.slice(before.findLastIndex((e) => e.actor.type === "reporter") + 1).map((e) => sent(e, reporter, []));
+}
+
 async function readLog(sql: Query, thread: string): Promise<Entry[]> {
   return z.array(Entry).parse(await sql.query("SELECT * FROM ask_us.entries WHERE thread = $1 ORDER BY n", [thread]));
 }
@@ -139,7 +149,7 @@ async function earlier(tx: Query, writer: Actor, entry: NewEntry, thread?: strin
   if (!sameIdentity(found.actor.identity, writer.identity)) throw new Failure("id_reused", "This id was used for something else. Make a new one.");
   // Sent to start a thread, only an entry that started one is the same message.
   if (thread === undefined ? found.n !== 1 : found.thread !== thread) throw new Failure("id_reused", `A message with this id was kept in another thread, ${found.thread}, and not here. To say it here too, make a new id.`);
-  if (found.sent !== hashOf(thread, entry)) throw new Failure("id_reused", "A message with this id was kept already, and this one differs. If it's the same message, there is nothing more to do. If it's another, make a new id.");
+  if (found.sent !== hashOf(thread, entry)) throw new Failure("id_reused", "A message with this id was kept already, and this one differs, so nothing changed. If it says the same, there is nothing more to do. To say something else, or to tag someone, make a new id.");
   return { thread: found.thread, entry: Entry.parse(found) };
 }
 
@@ -148,8 +158,9 @@ async function append(tx: Query, writer: Someone, thread: string, log: Entry[], 
   const { view, gate } = decide(writer, log, entry, to, checked);
   const held = gate?.passed === false;
   const released = log.find((e) => e.id === entry.release);
-  const what = held ? "held" : entry.release !== undefined || (writer.actor.type !== "reporter" && view.some((m) => m.type === "reporter")) ? "to the reporter" : "to support";
-  const expectedActors = expectedAfter({ writer: writer.actor, what, to: released ? (released.tagged ?? undefined) : to, view, before: log.at(-1)?.expected_actors ?? [], staffed: await staffed(tx) });
+  const what = writer.actor.type === "reporter" ? "message" : held ? "held" : released || view.some((m) => m.type === "reporter") ? "answer" : "note";
+  const waiting = held || (writer.actor.type !== "human support" && waitsForHuman(log));
+  const expectedActors = expectedAfter({ writer: writer.actor, what, to: released ? (released.tagged ?? undefined) : to, before: log.at(-1)?.expected_actors ?? [], waiting });
   const json = (value: unknown) => (value === undefined ? null : JSON.stringify(value));
   const rows = await tx.query(
     `INSERT INTO ask_us.entries (thread, n, id, actor, view, expected_actors, gate, release, text, refs, data, sent, tagged)
@@ -162,13 +173,13 @@ async function append(tx: Query, writer: Someone, thread: string, log: Entry[], 
 /** Who the entry tags, by the names its writer may use: a reporter those who answered them here, and support everyone on support. */
 async function tagged(sql: Query, writer: Actor, log: Entry[], { to }: NewEntry): Promise<Tagged[] | undefined> {
   if (!to) return undefined;
-  const can = new Map<string, Tagged>([["support", { type: "agent support" }]]);
-  if (writer.type === "reporter") for (const { actor } of seenBy(writer, log)) if (actor.type !== "reporter" && actor.name !== undefined) can.set(actor.name, { type: actor.type, identity: actor.identity, name: actor.name });
+  const can = new Map<string, Tagged[]>([["support", all]]);
+  if (writer.type === "reporter") for (const { actor } of seenBy(writer, log)) if (actor.type !== "reporter" && actor.name !== undefined) can.set(actor.name, [{ type: actor.type, identity: actor.identity, name: actor.name }]);
   if (writer.type !== "reporter") {
-    can.set("reporter", { type: "reporter" });
-    for (const { id, type, name } of await onSupport(sql)) can.set(name, { type, identity: { provider: "ask-us", id }, name });
+    can.set("reporter", [{ type: "reporter" }]);
+    for (const { id, type, name } of await onSupport(sql)) can.set(name, [{ type, identity: { provider: "ask-us", id }, name }]);
   }
-  return to.map((name) => {
+  return to.flatMap((name) => {
     const who = can.get(name);
     if (!who) throw new Failure("invalid", `to: the names you can tag here are ${[...can.keys()].map((n) => JSON.stringify(n)).join(", ")}.`);
     return who;
@@ -225,10 +236,11 @@ function hasRead(writer: Actor, log: Entry[], entry: NewEntry): void {
 const heldNow = (log: Entry[]) => log.slice(log.findLastIndex((e) => e.actor.type === "human support") + 1).filter((e) => e.gate?.passed === false);
 const waitsForHuman = (log: Entry[]) => heldNow(log).length > 0;
 
-const OnSupport = z.object({ id: z.string(), type: z.enum(["agent support", "human support"]), name: z.string() });
-const onSupport = async (sql: Query) => z.array(OnSupport).parse(await sql.query("SELECT id, type, name FROM ask_us.callers WHERE type <> 'app' ORDER BY name"));
+const OnSupport = z.object({ id: z.string(), type: z.enum(["agent support", "human support"]), name: z.string(), shows: z.array(Matcher) });
+const onSupport = async (sql: Query) => z.array(OnSupport).parse(await sql.query("SELECT id, type, name, shows FROM ask_us.callers WHERE type <> 'app' ORDER BY name"));
 
-async function staffed(sql: Query): Promise<{ agents: boolean; humans: boolean }> {
-  const types = (await onSupport(sql)).map((row) => row.type);
-  return { agents: types.includes("agent support"), humans: types.includes("human support") };
+/** Who is on support, to tag by name. */
+export async function listSupport(sql: Query, reader: Actor) {
+  if (reader.type === "reporter") throw new Failure("not_allowed", "Only support can ask who is on support.");
+  return (await onSupport(sql)).map(({ name, type, shows }) => ({ name, type, mayAnswer: shows.some((m) => m.type === "reporter") }));
 }

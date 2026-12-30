@@ -4,7 +4,7 @@ import { z } from "zod";
 import type { Match } from "../src/actor.ts";
 import { addHuman, addKey, support } from "../src/callers.ts";
 import { handler } from "../src/http.ts";
-import { ErrorOut, KeptOut, ThreadOut, ThreadsOut } from "../src/openapi.ts";
+import { ErrorOut, KeptOut, SupportOut, ThreadOut, ThreadsOut } from "../src/openapi.ts";
 import { testDb } from "./db.ts";
 
 let handle: (request: Request) => Promise<Response>;
@@ -28,7 +28,7 @@ const Described = z.looseObject({ openapi: z.string(), paths: z.record(z.string(
 test("anyone can read the description, and it has every call", async () => {
   const described = Described.parse(await call({}, "/openapi.json"));
   expect(Object.entries(described.paths).flatMap(([path, calls]) => Object.keys(calls).map((method) => `${method} ${path}`)).sort()).toEqual([
-    "delete /reporter", "get /", "get /health", "get /openapi.json", "get /threads", "get /threads/{id}", "post /threads", "post /threads/{id}/log",
+    "delete /reporter", "get /", "get /health", "get /openapi.json", "get /support", "get /threads", "get /threads/{id}", "post /threads", "post /threads/{id}/log",
   ]);
 });
 
@@ -43,6 +43,7 @@ test("every reference in it leads somewhere", async () => {
 test("what is really sent is what it describes, with nothing extra", async () => {
   const first = randomUUID(), held = randomUUID();
   const { thread } = ThreadOut.parse(await call(mina, "/threads", { id: first, text: "Empty", refs: [{ kind: "page", ref: "x" }], data: { a: 1 } }));
+  SupportOut.parse(await call(helper, "/support"));
   KeptOut.parse(await call(helper, `/threads/${thread.id}/log`, { id: held, after: first, text: "Friday", view: toAll }));
   KeptOut.parse(await call(sam, `/threads/${thread.id}/log`, { id: randomUUID(), after: held, release: held }));
   for (const who of [mina, helper]) {

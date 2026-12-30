@@ -300,7 +300,7 @@ describe("who has something to read or do", () => {
     return ["Mina", "helper", "Sam"].filter((_, i) => waits[i]);
   };
 
-  test("Mina has an answer to read, while a later one is held for Sam", async () => {
+  test("Mina has an answer to read, while a later one is held for a human", async () => {
     const { first, thread } = await started();
     const read = await answer(helper, thread, first, "Under Settings.");
     const held = await answer(helper, thread, read.id, "A better one by Friday.");
@@ -309,22 +309,23 @@ describe("who has something to read or do", () => {
     await write(sam, thread, { after: held.id, to: [] });
     expect(await whoWaits(thread)).toEqual(["Mina"]);
     await write(mina, thread, { text: "Thanks!" });
-    expect(await whoWaits(thread)).toEqual(["helper"]);
+    expect(await whoWaits(thread)).toEqual(["helper", "Sam"]);
   });
 
   test("Sam has what helper asked, when Mina adds to it", async () => {
     const { thread } = await started();
-    await write(helper, thread, { text: "Sam: is there a backup?" });
+    await write(helper, thread, { text: "Is there a backup?", to: ["sam"] });
+    expect(await whoWaits(thread)).toEqual(["Sam"]);
     await write(mina, thread, { text: "It was Tuesday's." });
     expect(await whoWaits(thread)).toEqual(["helper", "Sam"]);
-    await write(sam, thread, { text: "No backup." });
+    await write(sam, thread, { text: "No backup.", to: ["helper"] });
     expect(await whoWaits(thread)).toEqual(["helper"]);
   });
 
   test("helper has a note from Sam, after Mina was answered", async () => {
     const { first, thread } = await started();
     await answer(sam, thread, first, "Not today.");
-    await write(sam, thread, { text: "helper: never give a day for this." });
+    await write(sam, thread, { text: "Never give a day for this.", to: ["helper"] });
     expect(await whoWaits(thread)).toEqual(["Mina", "helper"]);
   });
 });

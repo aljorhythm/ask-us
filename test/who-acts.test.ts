@@ -118,13 +118,13 @@ describe("tagging who should act", () => {
     await write(sam, thread, { after: first, text: "Fixed. @reporter @helper", view: toAll });
     expect(await whoWaits(thread)).toEqual([]);
     await write(mina, thread, { text: "@sam it isn't" });
-    expect(await whoWaits(thread)).toEqual(["helper", "trusted"]);
+    expect(await whoWaits(thread)).toEqual(["helper", "trusted", "sam"]);
   });
 
   test("the reporter needs nothing more, and support still owes what it owed", async () => {
     const { thread } = await started();
     await write(mina, thread, { text: "Never mind.", to: [] });
-    expect(await whoWaits(thread)).toEqual(["helper", "trusted"]);
+    expect(await whoWaits(thread)).toEqual(["helper", "trusted", "sam"]);
     await write(sam, thread, { after: await last(thread), text: "Under Settings.", view: toAll });
     await write(mina, thread, { text: "Thanks!", to: [] });
     expect([await whoWaits(thread), await hasNews(thread)]).toEqual([[], false]);
@@ -164,8 +164,8 @@ describe("tagging who should act", () => {
     expect(z.object({ entry: z.object({ to: z.array(z.string()) }) }).parse(draft.body).entry.to).toEqual(["reporter", "trusted", "support"]);
     expect(await whoWaits(thread)).toEqual(["sam"]);
     const out = Kept.parse((await write(sam, thread, { after: held, release: held })).body).entry;
-    expect(out.expectedActors).toEqual([{ type: "reporter" }, { type: "agent support", name: "trusted" }, { type: "agent support" }]);
-    expect(JSON.stringify((await call(mina, `/threads/${thread}`)).body)).not.toMatch(/"to"|trusted/);
+    expect(out.expectedActors).toEqual([{ type: "reporter" }, { type: "agent support", name: "trusted" }, { type: "agent support" }, { type: "human support" }]);
+    expect(JSON.stringify((await call(mina, `/threads/${thread}`)).body)).not.toContain("trusted");
   });
 
   test("a draft that was replaced tags nobody", async () => {
@@ -176,13 +176,70 @@ describe("tagging who should act", () => {
     expect(await whoWaits(thread)).toEqual([]);
   });
 
-  test("a note that only one side can view calls nobody on the other", async () => {
+  test("a note that tags nobody changes nothing, and one that tags someone hands the thread on", async () => {
     const { thread } = await started();
-    await write(sam, thread, { text: "Kim, have you seen this before?", view: [{ type: "human support" }] });
+    await write(helper, thread, { text: "Seen this before." });
     expect(await whoWaits(thread)).toEqual(["helper", "trusted", "sam"]);
+    await write(helper, thread, { text: "Mina asks for a person.", to: ["sam"] });
+    expect(await whoWaits(thread)).toEqual(["sam"]);
+    await write(trusted, thread, { after: await last(thread), text: "A person will answer you.", view: toAll });
+    expect(await whoWaits(thread)).toEqual(["sam"]);
+    await write(sam, thread, { text: "Anyone?", to: ["support"] });
+    expect(await whoWaits(thread)).toEqual(["helper", "trusted", "sam"]);
+  });
+
+  test("an agent that tags support calls the humans too", async () => {
+    const { first, thread } = await started();
+    await write(trusted, thread, { after: first, text: "Someone will answer you.", view: toAll, to: ["support"] });
+    expect(await whoWaits(thread)).toContain("sam");
   });
 
   test("a new thread has to be for someone", async () => {
     expect(refused(await call(mina, "/threads", { id: randomUUID(), text: "x", to: [] }))).toEqual([400, "invalid"]);
   });
+});
+
+describe("what the reporter is told", () => {
+  const Told = z.object({ entry: z.object({ id: z.string(), to: z.array(z.string()) }), since: z.array(z.object({ text: z.string().optional() })) });
+  const Read = z.object({ thread: z.object({ log: z.array(z.object({ text: z.string().optional(), to: z.array(z.string()).optional() })) }) });
+
+  test("who has each of their messages, and never who support tagged", async () => {
+    const { first, thread } = await started();
+    await write(sam, thread, { after: first, text: "Which browser?", view: toAll, to: ["reporter", "helper"] });
+    expect(Told.parse((await write(mina, thread, { text: "Firefox.", to: ["sam", "support"] })).body).entry.to).toEqual(["sam", "support"]);
+    await write(mina, thread, { text: "Thanks!", to: [] });
+    const { log } = Read.parse((await call(mina, `/threads/${thread}`)).body).thread;
+    expect(log.map((e) => e.to)).toEqual([["support"], undefined, ["sam", "support"], []]);
+  });
+
+  test("what was written since their message before, also when they send it again", async () => {
+    const { first, thread } = await started();
+    await write(helper, thread, { text: "PRIVATE" });
+    await write(sam, thread, { after: await last(thread), text: "Fixed.", view: toAll });
+    const more = { id: randomUUID(), text: "It started on Monday." };
+    const told = await write(mina, thread, more);
+    expect(Told.parse(told.body).since).toEqual([{ text: "Fixed." }]);
+    expect(JSON.stringify(told.body)).not.toContain("PRIVATE");
+    await write(sam, thread, { after: await last(thread), text: "Later.", view: toAll });
+    expect(await write(mina, thread, more)).toEqual(told);
+    expect(Told.parse((await write(mina, thread, { text: "And now?" })).body).since).toEqual([{ text: "Later." }]);
+    expect(Told.parse((await write(mina, thread, { text: "Hello?" })).body).since).toEqual([]);
+    expect(first).not.toBe(more.id);
+  });
+});
+
+test("a list shows what was said last, and not that nothing more is needed", async () => {
+  const { first, thread } = await started();
+  await write(sam, thread, { after: first, to: [] });
+  const listed = z.object({ threads: z.array(z.object({ id: z.string(), last: z.object({ id: z.string() }) })) }).parse((await call(sam, "/threads")).body).threads;
+  expect(listed.find((t) => t.id === thread)?.last.id).toBe(first);
+});
+
+test("support can ask who is on support, and a reporter can't", async () => {
+  expect((await call(helper, "/support")).body).toEqual({ support: [
+    { name: "helper", type: "agent support", mayAnswer: false },
+    { name: "sam", type: "human support", mayAnswer: true },
+    { name: "trusted", type: "agent support", mayAnswer: true },
+  ] });
+  expect(refused(await call(mina, "/support"))).toEqual([403, "not_allowed"]);
 });
