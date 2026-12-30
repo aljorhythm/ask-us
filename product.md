@@ -75,7 +75,7 @@ flowchart LR
 | Knows | What the person was trying to do, and the app's docs | What was said, who said it, the product and its code |
 | Can | Send what they said, add to it, read replies | Read everything, look into it, sort it, draft, and reply if allowed to |
 | Can't | See notes, drafts or anyone else's | Change what the person said, or anything already in the log |
-| Needs a yes for | Anything it sends | An agent's reply, when the gate holds it for a person |
+| Needs a yes for | Anything it sends | An agent's reply, when it needs a person's approval |
 
 A page or a button in the app can do what the person's agent does, for someone without one.
 

@@ -30,7 +30,7 @@ answer: 201
         to: [support]
 ```
 
-**Next in t1:** support
+**Waiting on, in t1:** support
 
 ## She remembers something
 
@@ -49,7 +49,7 @@ answer: 201
   since: []
 ```
 
-**Next in t1:** support
+**Waiting on, in t1:** support
 
 ## The agent on support reads it
 
@@ -60,8 +60,8 @@ answer: 200
   thread:
     id: t1
     reporter: Mina (reporter)
-    expectedActors: [agent support, human support]
-    held: []
+    waitingOn: [support]
+    needsApproval: []
     log:
       - id: e1
         at: 10:00
@@ -71,13 +71,15 @@ answer: 200
           - kind: page
             ref: "https://app.example/charts/42"
         view: [reporter, agent support, human support]
-        expectedActors: [agent support, human support]
+        to: [support]
+        waitingOn: [support]
       - id: e2
         at: 10:01
         actor: Mina (reporter)
         text: "It started on Monday."
         view: [reporter, agent support, human support]
-        expectedActors: [agent support, human support]
+        to: [support]
+        waitingOn: [support]
 ```
 
 ## And answers. The check passes, so it goes out
@@ -96,12 +98,10 @@ answer: 201
     actor: helper (agent support)
     text: "Our bug, sorry: a skipped day makes the chart draw nothing."
     view: [reporter, agent support, human support]
-    expectedActors: []
-    gate:
-      passed: true
+    waitingOn: []
 ```
 
-**Next in t1:** nobody
+**Waiting on, in t1:** nobody
 
 ## Mina's agent looks for news
 
@@ -113,6 +113,7 @@ answer: 200
     - id: t1
       reporter: Mina (reporter)
       news: true
+      messages: 3
       first:
         id: e1
         at: 10:00
@@ -152,7 +153,7 @@ answer: 201
       text: "Our bug, sorry: a skipped day makes the chart draw nothing."
 ```
 
-**Next in t1:** nobody
+**Waiting on, in t1:** nobody
 
 ## It's no longer news
 

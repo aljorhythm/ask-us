@@ -24,7 +24,7 @@ answer: 201
         to: [support]
 ```
 
-**Next in t1:** support
+**Waiting on, in t1:** support
 
 ## Mina adds to it, while Sam is writing
 
@@ -43,7 +43,7 @@ answer: 201
   since: []
 ```
 
-**Next in t1:** support
+**Waiting on, in t1:** support
 
 ## Sam answers what was there before
 
@@ -74,7 +74,7 @@ answer: 400
     message: "This needs `after`: the id of the last entry you read."
 ```
 
-## An agent's answer is held
+## An agent's answer needs approval
 
 ```yaml
 helper: POST /threads/t1/log
@@ -90,26 +90,26 @@ answer: 201
     actor: helper (agent support)
     text: "It won't happen after Friday."
     view: [agent support, human support]
-    expectedActors: [human support]
-    gate:
-      passed: false
+    waitingOn: [human]
+    approval:
+      neededFrom: human
       why: promises a day
 ```
 
-**Next in t1:** human support
+**Waiting on, in t1:** human
 
-## It tries to let it through itself
+## It tries to approve it itself
 
 ```yaml
 helper: POST /threads/t1/log
   id: e4
   after: e3
-  release: e3
+  approve: e3
 
 answer: 403
   error:
     code: not_allowed
-    message: "Only a human who may answer the reporter can release an answer."
+    message: "Only a human who may answer the reporter can approve an answer."
 ```
 
 ## Or to reword it
@@ -128,26 +128,26 @@ answer: 201
     actor: helper (agent support)
     text: "It won't happen again."
     view: [agent support, human support]
-    expectedActors: [human support]
-    gate:
-      passed: false
-      why: an earlier answer is waiting for a human
+    waitingOn: [human]
+    approval:
+      neededFrom: human
+      why: an earlier answer waits for approval
 ```
 
-**Next in t1:** human support
+**Waiting on, in t1:** human
 
-## Sam lets through something that isn't held
+## Sam approves something that didn't need it
 
 ```yaml
 Sam: POST /threads/t1/log
   id: e5
   after: e4
-  release: e2
+  approve: e2
 
 answer: 400
   error:
     code: invalid
-    message: "`release` isn't a held entry in this thread, or it's released already."
+    message: "`approve` isn't an answer in this thread that needs approval, or it's approved already."
 ```
 
 ## Calling Mina with something she can't see
@@ -200,6 +200,6 @@ Sam:
 ```text
 10:00  Mina    "My chart is empty."
 10:01  Mina    "Never mind, it's back."
-10:02  helper  "It won't happen after Friday."  (held: promises a day)
-10:03  helper  "It won't happen again."  (held: an earlier answer is waiting for a human)
+10:02  helper  "It won't happen after Friday."  (needs approval: promises a day)
+10:03  helper  "It won't happen again."  (needs approval: an earlier answer waits for approval)
 ```

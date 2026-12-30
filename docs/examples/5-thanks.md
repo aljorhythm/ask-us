@@ -24,7 +24,7 @@ answer: 201
         to: [support]
 ```
 
-**Next in t1:** support
+**Waiting on, in t1:** support
 
 ## Sam answers
 
@@ -42,12 +42,10 @@ answer: 201
     actor: Sam (human support)
     text: "Under Settings."
     view: [reporter, agent support, human support]
-    expectedActors: []
-    gate:
-      passed: true
+    waitingOn: []
 ```
 
-**Next in t1:** nobody
+**Waiting on, in t1:** nobody
 
 ## She says thanks, and not who should act
 
@@ -70,7 +68,7 @@ answer: 201
       text: "Under Settings."
 ```
 
-**Next in t1:** support
+**Waiting on, in t1:** support
 
 ## The agent sees nothing is owed
 
@@ -87,10 +85,10 @@ answer: 201
     actor: helper (agent support)
     view: [agent support, human support]
     to: []
-    expectedActors: []
+    waitingOn: []
 ```
 
-**Next in t1:** nobody
+**Waiting on, in t1:** nobody
 
 ## She can always ask again
 
@@ -109,7 +107,7 @@ answer: 201
   since: []
 ```
 
-**Next in t1:** support
+**Waiting on, in t1:** support
 
 ## What each of them sees of t1
 

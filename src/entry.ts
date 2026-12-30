@@ -26,16 +26,16 @@ const mostBeside = 4096; // bytes of refs and data together
 export const NewEntry = z
   .strictObject({
     id: z.uuid({ error: "make up a new UUID for each message" }).describe("Made up by the caller, once for each entry. Send the same one on a retry."),
-    after: z.uuid().optional().describe("The last entry you read. Support needs it to answer the reporter, to release, and to say nobody is expected. If something was added since, it's refused as newer_entry."),
+    after: z.uuid().optional().describe("The last entry you read. Support needs it to answer the reporter, to approve, and to say that nothing more is owed. If something was added since, it's refused as newer_entry."),
     view: z.array(Matcher).min(1).optional().describe('For support: who can view it. Left out, support only. To answer the reporter: [{"type":"reporter"},{"type":"agent support"},{"type":"human support"}].'),
     text: z.string().refine((t) => t.trim() !== "", "it's blank").optional().describe(`At most ${String(longestText)} characters.`),
     refs: z.array(Ref).optional().describe("What it's about, as references into the app. At most 4 KB, together with data."),
     data: z.record(z.string(), z.unknown()).optional().describe("Anything else, kept as it is."),
-    release: z.uuid().optional().describe("For a human who may answer: the held entry to let the reporter view, as it is. Goes with id and after, and nothing else."),
+    approve: z.uuid().optional().describe("For a human who may answer: the answer to let the reporter view, as it is. Goes with id and after, and nothing else."),
     to: z.array(z.string()).optional().describe('Who should act next: "support", "reporter", or anyone on support by name, if they can view this entry. "support" is all of it, agents and humans. Left out, an answer needs nothing back, and an entry between support changes nothing about who is expected. Without an answer, [] says that nothing more is owed. That needs after, and only support that may answer can say it.'),
   })
-  .refine((e) => [e.text, e.refs, e.data, e.release, e.to].some((given) => given !== undefined), "send at least one of text, refs, data, release and to")
-  .refine((e) => !e.release || [e.text, e.refs, e.data, e.view, e.to].every((given) => given === undefined), "a release goes with id and after, and nothing else")
+  .refine((e) => [e.text, e.refs, e.data, e.approve, e.to].some((given) => given !== undefined), "send at least one of text, refs, data, approve and to")
+  .refine((e) => !e.approve || [e.text, e.refs, e.data, e.view, e.to].every((given) => given === undefined), "approve goes with id and after, and nothing else")
   .refine(keepable, "there is a null or half a character in it, which can't be kept");
 export type NewEntry = z.infer<typeof NewEntry>;
 
@@ -75,7 +75,9 @@ export const Entry = z.object({
   view: z.array(Matcher),
   expected_actors: z.array(Expected),
   tagged: z.array(Expected).nullable(),
+  /** On an answer: whether it went out by itself. If not, it needs approval. */
   gate: z.object({ passed: z.boolean(), why: z.string().optional() }).nullable(),
+  /** The answer that this one approves. */
   release: z.string().nullable(),
   text: z.string().nullable(),
   refs: z.array(Ref).nullable(),
@@ -87,10 +89,12 @@ export const Thread = z.object({ id: z.string(), reporter: StoredActor });
 export type Thread = z.infer<typeof Thread>;
 
 /** An entry with everything in it, as support is sent it and the app's check is given it. */
-export type Shown = Pick<Entry, "id" | "at" | "actor" | "view"> & { to?: string[]; expectedActors: Tagged[]; gate?: { passed: boolean; why?: string | undefined }; release?: string; releasedAt?: Date; released?: Pick<Entry, "actor"> & ForReporter } & ForReporter;
+export type Shown = Pick<Entry, "id" | "at" | "actor" | "view"> & { to?: string[]; waitingOn: string[]; approval?: Approval; approves?: { id: string; actor?: Actor } & ForReporter } & ForReporter;
+/** On an answer that couldn't go out by itself: who can approve it and why it's needed, then who did and when. */
+export type Approval = { neededFrom: "human"; why?: string; by?: string; at?: Date };
 type ForReporter = { text?: string; refs?: z.infer<typeof Ref>[]; data?: Record<string, unknown> };
 
-/** `others` are those its reader can view, to say what a release let out, and that a held one was released. */
+/** `others` are those its reader can view, to say what was approved, and by whom. */
 export function shown(entry: Entry, others: Entry[]): Shown {
   const { gate, release } = entry;
   const out = others.find((e) => e.id === release);
@@ -99,17 +103,21 @@ export function shown(entry: Entry, others: Entry[]): Shown {
     ...forReporter(entry),
     view: entry.view,
     ...(entry.tagged && { to: names(entry.tagged) }),
-    expectedActors: entry.expected_actors,
-    ...(gate && { gate }),
-    ...(by && { releasedAt: by.at }),
-    ...(release !== null && { release }),
-    ...(out && { released: { actor: out.actor, ...said(out) } }),
+    waitingOn: waitingOn(entry.expected_actors),
+    ...(gate?.passed === false && { approval: { neededFrom: "human", ...(gate.why !== undefined && { why: gate.why }), ...(by && { by: by.actor.name ?? by.actor.type, at: by.at }) } }),
+    ...(release !== null && { approves: { id: release, ...(out && { actor: out.actor, ...said(out) }) } }),
   };
 }
 
 /** The name someone is tagged by. */
 const tag = (m: Tagged) => m.name ?? (m.type === "reporter" ? "reporter" : "support");
 const names = (tagged: Tagged[]) => [...new Set(tagged.map(tag))];
+
+/** Who a thread waits on, by the same names. Any human, and no agent, is only ever to approve something. */
+function waitingOn(actors: Tagged[]): string[] {
+  const agents = actors.some((m) => m.type === "agent support" && !m.identity);
+  return [...new Set(actors.map((m) => (m.type === "human support" && !m.identity && !agents ? "human" : tag(m))))];
+}
 
 const said = ({ text, refs, data }: Entry): ForReporter => ({ ...(text !== null && { text }), ...(refs && { refs }), ...(data && { data }) });
 
@@ -122,12 +130,12 @@ function toReporter(entry: Entry) {
   return { ...forReporter(entry), ...(entry.actor.type === "reporter" && { to: entry.tagged ? names(entry.tagged) : ["support"] }) };
 }
 
-/** An entry as someone is sent it. A reporter isn't told who else can view it, who support tagged, who is expected, or that there is a gate. */
+/** An entry as someone is sent it. A reporter isn't told who else can view it, who support tagged, who the thread waits on, or that anything needs approval. */
 export function sent(entry: Entry, to: Actor, others: Entry[]): ReturnType<typeof toReporter> | Shown {
   return to.type === "reporter" ? toReporter(entry) : shown(entry, others);
 }
 
-/** Whose turn it is, as someone is told it, and what is held. A reporter learns only whether someone wrote since they last did. */
-export function turn(actors: Tagged[], held: Entry[], last: Entry | undefined, to: Actor): { expectedActors: Tagged[]; held: Shown[] } | { news: boolean } {
-  return to.type === "reporter" ? { news: last !== undefined && last.actor.type !== "reporter" } : { expectedActors: actors, held: held.map((e) => shown(e, [])) };
+/** Who a thread waits on, as someone is told it, and what needs approval. A reporter learns only whether someone wrote since they last did. */
+export function turn(actors: Tagged[], held: Entry[], last: Entry | undefined, to: Actor): { waitingOn: string[]; needsApproval: Shown[] } | { news: boolean } {
+  return to.type === "reporter" ? { news: last !== undefined && last.actor.type !== "reporter" } : { waitingOn: waitingOn(actors), needsApproval: held.map((e) => shown(e, [])) };
 }

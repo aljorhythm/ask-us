@@ -53,9 +53,9 @@ ask-us is at ${at.ask}.
     sam       a human, may answer       curl -u sam:${password}
     kim       a human, may not          curl -u kim:${password}
 
-    curl -u sam:${password} '${at.ask}/threads?expectedActor=me'
+    curl -u sam:${password} '${at.ask}/threads?waitingOn=me'
 
-An answer from helper is held if it seems to promise a day, a time or a price ("by Friday", "in 2 days", "$5"), and goes out otherwise.
+An answer from helper needs approval from a human if it seems to promise a day, a time or a price ("by Friday", "in 2 days", "$5"), and goes out otherwise.
 
 ## As the app itself
 

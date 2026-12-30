@@ -53,7 +53,7 @@ describe("the app's address says how to use it", () => {
 test("ask-us's own address says how support uses it", async () => {
   const guide = await ask({}, "GET", "/");
   const text = await guide.text();
-  for (const part of ["GET /threads?expectedActor=me", "\"held\"", "GET /threads?reporter=", "asks for a person", "tag them", "GET /support", "never does for a human", "gate.why", "POST /threads/{id}/log", "/openapi.json"]) expect(text).toContain(part);
+  for (const part of ["GET /threads?waitingOn=me", "\"needsApproval\"", "waitingOn=reporter", "GET /threads?reporter=", "asks for a person", "tag them", "GET /support", "never does for a human", "approval.why", "POST /threads/{id}/log", "/openapi.json"]) expect(text).toContain(part);
 });
 
 test("a thread that isn't there gets one answer, whatever was asked for", async () => {
@@ -70,7 +70,7 @@ test("a blank message is refused, to start with or to add", async () => {
 test("a reporter is told only of what they can send, in words for them", async () => {
   expect(await why(await send(mina, "/threads", {}))).toEqual([400, "invalid", "Say something: send text, or refs or data."]);
   expect(await why(await ask(mina, "POST", "/threads", "{}"))).toEqual([400, "invalid", "id: make up a new UUID for each message"]);
-  for (const field of [{ view: [{ type: "reporter" }] }, { release: randomUUID() }, { after: randomUUID() }]) {
+  for (const field of [{ view: [{ type: "reporter" }] }, { approve: randomUUID() }, { after: randomUUID() }]) {
     const [status, , message] = await why(await send(mina, "/threads", { text: "x", ...field }));
     expect([status, message]).toEqual([400, expect.stringContaining(Object.keys(field)[0] ?? "")]);
   }
@@ -84,9 +84,9 @@ test("a reporter is told whether there is news, and never who is expected", asyn
   const read = One.parse(await (await ask(mina, "GET", `/threads/${thread.id}`)).json()).thread;
   const [listed] = List.parse(await (await ask(mina, "GET", "/threads?news=true")).json()).threads;
   expect([read.news, listed?.news]).toEqual([true, true]);
-  for (const seen of [thread, read, listed]) expect(seen).not.toHaveProperty("expectedActors");
+  for (const seen of [thread, read, listed]) expect(seen).not.toHaveProperty("waitingOn");
   const theirs = One.parse(await (await ask(sam, "GET", `/threads/${thread.id}`)).json()).thread;
-  expect(theirs).toMatchObject({ expectedActors: [] });
+  expect(theirs).toMatchObject({ waitingOn: [] });
   expect(theirs).not.toHaveProperty("news");
 });
 

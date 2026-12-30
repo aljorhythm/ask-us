@@ -9,7 +9,7 @@ const uuid = /[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/g;
 const time = /\d{4}-\d\d-\d\dT[\d:.]+Z/g;
 const label = /\b[et]\d+\b/g;
 const Threads = z.object({ thread: z.object({ id: z.string() }) });
-const Log = z.object({ thread: z.object({ expectedActors: z.array(z.object({ type: z.string(), name: z.string().optional() })).optional(), log: z.array(z.looseObject({ at: z.string(), actor: z.looseObject({ name: z.string() }), text: z.string().optional() })) }) });
+const Log = z.object({ thread: z.object({ waitingOn: z.array(z.string()).optional(), log: z.array(z.looseObject({ at: z.string(), actor: z.looseObject({ name: z.string() }), text: z.string().optional() })) }) });
 
 /** A conversation as it's written down: requests go in with e1 and t1 for ids, and come out so, with times that start at 10:00. */
 export class Example {
@@ -39,8 +39,8 @@ export class Example {
     this.#lines.push("", `answer: ${String(response.status)}`, ...indented(this.#shown(text)), "```");
     const id = method === "POST" && response.ok ? /t\d+/.exec(path)?.[0] ?? `t${String(this.#threads)}` : undefined;
     if (id) {
-      const { expectedActors = [] } = (await this.#read("Sam", id)).thread;
-      this.#lines.push("", `**Next in ${id}:** ${next(expectedActors)}`);
+      const { waitingOn = [] } = (await this.#read("Sam", id)).thread;
+      this.#lines.push("", `**Waiting on, in ${id}:** ${waitingOn.join(", ") || "nobody"}`);
     }
   }
 
@@ -49,7 +49,7 @@ export class Example {
     this.#lines.push("", `## What each of them sees of ${id}`);
     for (const one of who) {
       const { thread } = await this.#read(one, id);
-      const lines = thread.log.map(({ at, actor, text, ...rest }) => `${this.#tidy(at)}  ${actor.name.padEnd(8)}${text === undefined ? why(rest) : JSON.stringify(text) + (rest.gate === undefined ? "" : why(rest))}`);
+      const lines = thread.log.map(({ at, actor, text, ...rest }) => `${this.#tidy(at)}  ${actor.name.padEnd(8)}${text === undefined ? why(rest) : JSON.stringify(text) + (rest.approval === undefined ? "" : why(rest))}`);
       this.#lines.push("", `${one}:`, "", "```text", ...lines.map((line) => this.#tidy(line)), "```");
     }
   }
@@ -89,20 +89,13 @@ export class Example {
   }
 }
 
-/** Anyone on support is two matchers, for agents and for humans. */
-function next(expected: { type: string; name?: string | undefined }[]): string {
-  const names = expected.map((m) => m.name ?? m.type);
-  const all = names.includes("agent support") && names.includes("human support");
-  return [...(all ? ["support"] : []), ...names.filter((name) => !all || !name.endsWith(" support"))].join(", ") || "nobody";
-}
-
 const isJson = (text: string) => text.startsWith("{");
 const indented = (lines: string[]) => lines.map((line) => (line ? `  ${line}` : ""));
 
 function why(rest: Record<string, unknown>): string {
-  const { gate, releasedAt, release } = z.looseObject({ gate: z.object({ passed: z.boolean(), why: z.string().optional() }).optional(), releasedAt: z.string().optional(), release: z.string().optional() }).parse(rest);
-  if (release) return `(lets ${release} through)`;
-  if (gate && !gate.passed) return `  (held: ${gate.why ?? ""}${releasedAt ? `; let through ${releasedAt}` : ""})`;
+  const { approval, approves } = z.looseObject({ approval: z.object({ neededFrom: z.string(), why: z.string().optional(), by: z.string().optional(), at: z.string().optional() }).optional(), approves: z.object({ id: z.string() }).optional() }).parse(rest);
+  if (approves) return `(approves ${approves.id})`;
+  if (approval) return `  (needs approval: ${approval.why ?? ""}${approval.by ? `; approved by ${approval.by} ${approval.at ?? ""}` : ""})`;
   return "";
 }
 

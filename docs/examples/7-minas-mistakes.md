@@ -24,7 +24,7 @@ answer: 201
         to: [support]
 ```
 
-**Next in t1:** support
+**Waiting on, in t1:** support
 
 ## Not sure it arrived, she sends it again: it's kept once
 
@@ -46,7 +46,7 @@ answer: 201
         to: [support]
 ```
 
-**Next in t1:** support
+**Waiting on, in t1:** support
 
 ## The same id with other words
 
@@ -81,7 +81,7 @@ answer: 201
         to: [support]
 ```
 
-**Next in t2:** support
+**Waiting on, in t2:** support
 
 ## A message for the first thread goes to the second
 
@@ -100,7 +100,7 @@ answer: 201
   since: []
 ```
 
-**Next in t2:** support
+**Waiting on, in t2:** support
 
 ## Then to the first, with the same id
 

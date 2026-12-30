@@ -24,7 +24,7 @@ answer: 201
         to: [support]
 ```
 
-**Next in t1:** support
+**Waiting on, in t1:** support
 
 ## The agent hands it to a person
 
@@ -42,10 +42,10 @@ answer: 201
     text: "A skipped day makes the chart draw nothing."
     view: [agent support, human support]
     to: [Sam]
-    expectedActors: [Sam (human support)]
+    waitingOn: [Sam]
 ```
 
-**Next in t1:** Sam
+**Waiting on, in t1:** Sam
 
 ## Mina can't tag Sam yet, who hasn't answered her
 
@@ -77,12 +77,10 @@ answer: 201
     actor: Sam (human support)
     text: "Fixed, try again."
     view: [reporter, agent support, human support]
-    expectedActors: []
-    gate:
-      passed: true
+    waitingOn: []
 ```
 
-**Next in t1:** nobody
+**Waiting on, in t1:** nobody
 
 ## Nobody has to act, and Mina has news
 
@@ -128,7 +126,7 @@ answer: 201
       text: "Fixed, try again."
 ```
 
-**Next in t1:** support, Sam
+**Waiting on, in t1:** support, Sam
 
 ## The agent answers. That doesn't act for Sam
 
@@ -146,12 +144,10 @@ answer: 201
     actor: helper (agent support)
     text: "Reload the page once."
     view: [reporter, agent support, human support]
-    expectedActors: [Sam (human support)]
-    gate:
-      passed: true
+    waitingOn: [Sam]
 ```
 
-**Next in t1:** Sam
+**Waiting on, in t1:** Sam
 
 ## Sam asks Mina something, and needs an answer
 
@@ -171,12 +167,10 @@ answer: 201
     text: "Which browser is it?"
     view: [reporter, agent support, human support]
     to: [reporter]
-    expectedActors: [reporter]
-    gate:
-      passed: true
+    waitingOn: [reporter]
 ```
 
-**Next in t1:** reporter
+**Waiting on, in t1:** reporter
 
 ## Mina writes before reading that, and finds it in the answer
 
@@ -204,7 +198,7 @@ answer: 201
       text: "Which browser is it?"
 ```
 
-**Next in t1:** support
+**Waiting on, in t1:** support
 
 ## The agent did it, and nothing more is needed
 
@@ -222,12 +216,10 @@ answer: 201
     actor: helper (agent support)
     text: "Added."
     view: [reporter, agent support, human support]
-    expectedActors: []
-    gate:
-      passed: true
+    waitingOn: []
 ```
 
-**Next in t1:** nobody
+**Waiting on, in t1:** nobody
 
 ## What each of them sees of t1
 

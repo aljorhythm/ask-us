@@ -7,11 +7,10 @@ import { addHuman, addKey } from "../src/callers.ts";
 import { realPostgres, testDb } from "./db.ts";
 import type { Sql } from "../src/sql.ts";
 
-const Who = z.object({ type: z.string() });
 const EntryOut = z.object({ id: z.string(), at: z.iso.datetime(), actor: z.looseObject({ type: z.string(), name: z.string().optional() }), text: z.string().optional() }).loose();
-const ThreadOut = z.object({ id: z.string(), expectedActors: z.array(Who).optional(), log: z.array(EntryOut) });
+const ThreadOut = z.object({ id: z.string(), waitingOn: z.array(z.string()).optional(), log: z.array(EntryOut) });
 const OneThread = z.object({ thread: ThreadOut });
-const Threads = z.object({ threads: z.array(z.object({ id: z.string(), expectedActors: z.array(Who).optional(), first: EntryOut, last: EntryOut })) });
+const Threads = z.object({ threads: z.array(z.object({ id: z.string(), waitingOn: z.array(z.string()).optional(), first: EntryOut, last: EntryOut })) });
 const OneEntry = z.object({ entry: EntryOut });
 const Failure = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
@@ -52,7 +51,7 @@ async function started(text = "My chart is empty.") {
 }
 
 const news = async (caller: Caller) => Threads.parse((await call(caller, "GET", "/threads?news=true")).body).threads.map((t) => t.id);
-const waiting = async (caller: Caller) => Threads.parse((await call(caller, "GET", "/threads?expectedActor=me")).body).threads.map((t) => t.id);
+const waiting = async (caller: Caller) => Threads.parse((await call(caller, "GET", "/threads?waitingOn=me")).body).threads.map((t) => t.id);
 const read = async (caller: Caller, id: string) => OneThread.parse((await call(caller, "GET", `/threads/${id}`)).body).thread;
 const write = (caller: Caller, id: string, entry: object) => call(caller, "POST", `/threads/${id}/log`, { id: randomUUID(), ...entry });
 const code = (r: { body: unknown }) => Failure.parse(r.body).error.code;
@@ -103,7 +102,7 @@ describe("what a reporter can reach", () => {
     ];
     for (const answer of answers) {
       const sent = JSON.stringify(answer.body);
-      for (const hidden of ["SECRET", "broken", "helper", "gate", "view", " support"]) expect(sent).not.toContain(hidden);
+      for (const hidden of ["SECRET", "broken", "helper", "approv", "waitingOn", "view", " support"]) expect(sent).not.toContain(hidden);
     }
   });
 
@@ -136,7 +135,7 @@ describe("what support writes", () => {
     const { reporter, first, thread } = await started();
     const held = await write({ authorization: helper }, thread, { after: first, view: toAll, text: "Fixed by Friday." });
     expect(held.status).toBe(201);
-    expect(OneEntry.parse(held.body).entry).toMatchObject({ gate: { passed: false }, view: [{ type: "agent support" }, { type: "human support" }], expectedActors: [{ type: "human support" }] });
+    expect(OneEntry.parse(held.body).entry).toMatchObject({ approval: { neededFrom: "human" }, view: [{ type: "agent support" }, { type: "human support" }], waitingOn: ["human"] });
     expect((await read(as(reporter), thread)).log).toHaveLength(1);
     expect(await news(as(reporter))).toEqual([]);
     expect(await waiting({ authorization: sam })).toContain(thread);
@@ -146,7 +145,7 @@ describe("what support writes", () => {
     await addHuman(sql, { name: "new", password: "battery staple" });
     const { reporter, first, thread } = await started();
     const held = await write({ authorization: `Basic ${btoa("new:battery staple")}` }, thread, { after: first, view: toAll, text: "Hi!" });
-    expect(OneEntry.parse(held.body).entry).toMatchObject({ gate: { passed: false } });
+    expect(OneEntry.parse(held.body).entry).toMatchObject({ approval: { neededFrom: "human" } });
     expect((await read(as(reporter), thread)).log).toHaveLength(1);
   });
 
@@ -194,7 +193,7 @@ describe("finding work", () => {
     const a = await started("first");
     const b = await started("second");
     const list = async (query: string) => Threads.parse((await call({ authorization: helper }, "GET", `/threads?${query}`)).body).threads.map((t) => t.id);
-    const order = (await list("expectedActor=me&sortBy=earliestLastLog")).filter((id) => id === a.thread || id === b.thread);
+    const order = (await list("waitingOn=me&sortBy=earliestLastLog")).filter((id) => id === a.thread || id === b.thread);
     expect(order).toEqual([a.thread, b.thread]);
     expect(await list("sortBy=latestLastLog&limit=1")).toEqual([b.thread]);
     expect(await list(`reporter=${a.reporter}`)).toEqual([a.thread]);
@@ -208,7 +207,7 @@ describe("finding work", () => {
   });
 
   test("a parameter it doesn't know, or a limit over 100, is refused", async () => {
-    for (const query of ["limit=101", "sortBy=newest", "expectedActor=sam", "colour=red"]) {
+    for (const query of ["limit=101", "sortBy=newest", "waitingOn=nobody", "expectedActor=me", "colour=red"]) {
       expect((await call({ authorization: helper }, "GET", `/threads?${query}`)).status).toBe(400);
     }
   });

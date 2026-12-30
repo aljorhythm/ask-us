@@ -15,7 +15,7 @@ needed.
 ```text
 src/actor.ts          who someone is, and the matchers behind view, next and shows
 src/entry.ts          an entry: what may be sent, what is kept, and what each reader is sent back
-src/expected.ts       who is expected after an entry
+src/expected.ts       who a thread waits on after an entry
 src/check.ts          asks the app's check about an agent's answer, and holds when in doubt
 src/store.ts          threads and their logs: starting, adding, reading, listing, deleting
 src/callers.ts        the app and support: their keys and passwords, and whose a request's are
@@ -77,8 +77,8 @@ it comes in, and typed from there on.
 
 ## Words
 
-Use the design's words, in code and tests: thread, entry, log, actor, reporter, support, view, expected actors, shows,
-gate, release. There are no tickets, no statuses, and nothing is ever closed.
+Use the design's words, in code and tests: thread, entry, log, actor, reporter, support, view, waiting on, shows,
+approval. There are no tickets, no statuses, and nothing is ever closed.
 
 ## Pull requests
 
