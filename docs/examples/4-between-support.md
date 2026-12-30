@@ -21,28 +21,31 @@ answer: 201
         at: 10:00
         actor: Mina (reporter)
         text: "Can you bring back a log I deleted?"
+        to: [support]
 ```
 
-**Next in t1:** agent support
+**Next in t1:** support
 
 ## The agent doesn't know, and asks
 
 ```yaml
 helper: POST /threads/t1/log
   id: e2
-  text: "Sam: is there a backup?"
+  text: "Is there a backup?"
+  to: [Sam]
 
 answer: 201
   entry:
     id: e2
     at: 10:01
     actor: helper (agent support)
-    text: "Sam: is there a backup?"
+    text: "Is there a backup?"
     view: [agent support, human support]
-    expectedActors: [human support]
+    to: [Sam]
+    expectedActors: [Sam (human support)]
 ```
 
-**Next in t1:** human support
+**Next in t1:** Sam
 
 ## Sam tells the agent
 
@@ -50,6 +53,7 @@ answer: 201
 Sam: POST /threads/t1/log
   id: e3
   text: "No, there isn't."
+  to: [helper]
 
 answer: 201
   entry:
@@ -58,10 +62,11 @@ answer: 201
     actor: Sam (human support)
     text: "No, there isn't."
     view: [agent support, human support]
-    expectedActors: [agent support]
+    to: [helper]
+    expectedActors: [helper (agent support)]
 ```
 
-**Next in t1:** agent support
+**Next in t1:** helper
 
 ## The agent answers Mina
 
@@ -99,7 +104,7 @@ Sam:
 
 ```text
 10:00  Mina    "Can you bring back a log I deleted?"
-10:01  helper  "Sam: is there a backup?"
+10:01  helper  "Is there a backup?"
 10:02  Sam     "No, there isn't."
 10:03  helper  "Sorry, deleting can't be undone."
 ```

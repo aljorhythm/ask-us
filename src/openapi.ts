@@ -14,7 +14,7 @@ const EntryOut = z.strictObject({
   refs: z.array(Ref).optional().describe("What it's about, as references into the app."),
   data: z.record(z.string(), z.unknown()).optional(),
   view: z.array(Matcher).optional().describe("Who can view it. Not sent to a reporter."),
-  to: z.array(z.string()).optional().describe("Who it tags, if its writer said. On a held entry they are expected once it's released. Not sent to a reporter."),
+  to: z.array(z.string()).optional().describe("Who it tags, if its writer said. On a held entry they are expected once it's released. A reporter is sent it on their own entries only."),
   expectedActors: Expected.optional().describe("Who was expected once it was added. Not sent to a reporter."),
   gate: z.strictObject({ passed: z.boolean(), why: z.string().optional() }).optional().describe("On an answer from support to the reporter. Not passed: it's held, only support can view it, and `why` says why. Not sent to a reporter."),
   release: z.uuid().optional().describe("The held entry this one let the reporter view. Not sent to a reporter, who gets the released entry in its place."),
@@ -27,7 +27,8 @@ const Listed = z.strictObject({ id: z.uuid(), reporter: StoredActor.strict(), ex
 
 export const ThreadOut = z.strictObject({ thread: Whole });
 export const ThreadsOut = z.strictObject({ threads: z.array(Listed), more: z.boolean().describe("Whether there are more than these. Ask for up to 100, or sort the other way.") });
-export const KeptOut = z.strictObject({ entry: EntryOut });
+export const KeptOut = z.strictObject({ entry: EntryOut, since: z.array(EntryOut).optional().describe("For a reporter only: what the others wrote since the reporter's entry before this one. They may not have read it.") });
+export const SupportOut = z.strictObject({ support: z.array(z.strictObject({ name: z.string(), type: z.enum(["agent support", "human support"]), mayAnswer: z.boolean().describe("Whether they may answer the reporter. An answer from an agent is still checked.") })) });
 export const ErrorOut = z.strictObject({ error: z.strictObject({ code: z.string(), message: z.string().describe("What to do next.") }) });
 
 const about = `People using an app say what is missing or broken, support answers, and the answer comes back to them.
@@ -41,16 +42,17 @@ is "not_found", as if it weren't there.
 **Who can view an entry.** A reporter's entries are for them and all of support. Support's are for support only, unless \`view\`
 includes the reporter. What someone can't view is left out, with nothing to show that it's there.
 
-**A thread is open as long as someone is expected to act.** Whoever writes has acted, and isn't expected any more. Whoever they tag
-in \`to\` is. Everyone else stays expected until they act. An answer to the reporter acts for everyone on support, except that an
-agent's never does for a human. Anyone may write, whoever is expected. An @name in the text tags nobody.
+**A thread is open as long as someone is expected to act.** Whoever is tagged in \`to\` is expected until
+they act. An answer to the reporter acts for everyone on support, except that an agent's never does for a human who was tagged by
+name. A note between support that tags someone hands the thread on to them. Anyone may write, whoever is expected. An @name in the
+text tags nobody.
 
 **Who can be tagged.** A reporter can tag \`support\`, and by name whoever answered them in the thread. Support can tag \`reporter\`,
-\`support\`, and anyone on support by name, if they can view the entry. \`support\` is its agents, who read everything first, or its
-humans if it has no agents.
+\`support\`, and anyone on support by name, if they can view the entry. \`support\` is all of it, agents
+and humans: whoever replies first has acted for the rest. GET /support says who is there.
 
-**Without \`to\`,** a reporter's message is for \`support\`, an answer needs nothing back, and an entry between support is for the other
-side of it: humans for an agent's, and agents for a human's. An empty \`to\` says that nothing more is needed.
+**Without \`to\`,** a reporter's message is for \`support\`, an answer needs nothing back, and a note between support changes
+nothing about who is expected. An empty \`to\` says that nothing more is needed.
 
 **News is for the reporter:** someone wrote since they last did. It doesn't mean that they are expected to act.
 
@@ -85,13 +87,14 @@ export const description = {
     "/threads": {
       get: {
         operationId: "listThreads",
-        summary: "List threads, each with the first and last entry the caller can view",
+        summary: "List threads, each with the first and last entry the caller can view that says something",
         security: forAll,
         parameters: Object.entries(json(Filter, "input").properties ?? {}).map(([name, schema]) => ({ name, in: "query", required: false, schema })),
         responses: { 200: ok("The threads.", "Threads"), ...refusals("invalid", "unknown_caller") },
       },
       post: { operationId: "startThread", summary: "Start a thread, as a reporter", security: forReporter, requestBody: { required: true, content: named("ReportersEntry") }, responses: { 201: ok("The thread.", "Thread"), ...refusals("invalid", "unknown_caller", "not_allowed", "id_reused", "too_long") } },
     },
+    "/support": { get: { operationId: "listSupport", summary: "Who is on support, to tag by name", security: [{ key: [] }, { password: [] }], responses: { 200: ok("Everyone on support.", "Support"), ...refusals("unknown_caller", "not_allowed") } } },
     "/threads/{id}": { get: { operationId: "readThread", summary: "Read a thread, with every entry the caller can view", security: forAll, parameters: [thread], responses: { 200: ok("The thread.", "Thread"), ...refusals("invalid", "unknown_caller", "not_found") } } },
     "/threads/{id}/log": {
       post: {
@@ -114,6 +117,6 @@ export const description = {
       key: { type: "http", scheme: "bearer", description: "An agent on support." },
       password: { type: "http", scheme: "basic", description: "A human on support." },
     },
-    schemas: { NewEntry: json(NewEntry, "input"), ReportersEntry: json(ReportersEntry, "input"), Thread: json(ThreadOut), Threads: json(ThreadsOut), Kept: json(KeptOut), Error: json(ErrorOut) },
+    schemas: { NewEntry: json(NewEntry, "input"), ReportersEntry: json(ReportersEntry, "input"), Thread: json(ThreadOut), Threads: json(ThreadsOut), Kept: json(KeptOut), Support: json(SupportOut), Error: json(ErrorOut) },
   },
 };

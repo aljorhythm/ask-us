@@ -27,9 +27,10 @@ answer: 201
         refs:
           - kind: page
             ref: "https://app.example/charts/42"
+        to: [support]
 ```
 
-**Next in t1:** agent support
+**Next in t1:** support
 
 ## She remembers something
 
@@ -44,9 +45,11 @@ answer: 201
     at: 10:01
     actor: Mina (reporter)
     text: "It started on Monday."
+    to: [support]
+  since: []
 ```
 
-**Next in t1:** agent support
+**Next in t1:** support
 
 ## The agent on support reads it
 
@@ -57,7 +60,7 @@ answer: 200
   thread:
     id: t1
     reporter: Mina (reporter)
-    expectedActors: [agent support]
+    expectedActors: [agent support, human support]
     held: []
     log:
       - id: e1
@@ -68,13 +71,13 @@ answer: 200
           - kind: page
             ref: "https://app.example/charts/42"
         view: [reporter, agent support, human support]
-        expectedActors: [agent support]
+        expectedActors: [agent support, human support]
       - id: e2
         at: 10:01
         actor: Mina (reporter)
         text: "It started on Monday."
         view: [reporter, agent support, human support]
-        expectedActors: [agent support]
+        expectedActors: [agent support, human support]
 ```
 
 ## And answers. The check passes, so it goes out
@@ -118,6 +121,7 @@ answer: 200
         refs:
           - kind: page
             ref: "https://app.example/charts/42"
+        to: [support]
       last:
         id: e3
         at: 10:02
@@ -140,6 +144,12 @@ answer: 201
     at: 10:03
     actor: Mina (reporter)
     text: "Thanks!"
+    to: []
+  since:
+    - id: e3
+      at: 10:02
+      actor: helper (agent support)
+      text: "Our bug, sorry: a skipped day makes the chart draw nothing."
 ```
 
 **Next in t1:** nobody

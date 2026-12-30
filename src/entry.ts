@@ -32,7 +32,7 @@ export const NewEntry = z
     refs: z.array(Ref).optional().describe("What it's about, as references into the app. At most 4 KB, together with data."),
     data: z.record(z.string(), z.unknown()).optional().describe("Anything else, kept as it is."),
     release: z.uuid().optional().describe("For a human who may answer: the held entry to let the reporter view, as it is. Goes with id and after, and nothing else."),
-    to: z.array(z.string()).optional().describe('Who should act next: "support", "reporter", or anyone on support by name, if they can view this entry. Left out, an answer needs nothing back, and what you write to support is for the other side of it, humans or agents. Without an answer, [] says that nothing more is owed. That needs after, and only support that may answer can say it.'),
+    to: z.array(z.string()).optional().describe('Who should act next: "support", "reporter", or anyone on support by name, if they can view this entry. "support" is all of it, agents and humans. Left out, an answer needs nothing back, and an entry between support changes nothing about who is expected. Without an answer, [] says that nothing more is owed. That needs after, and only support that may answer can say it.'),
   })
   .refine((e) => [e.text, e.refs, e.data, e.release, e.to].some((given) => given !== undefined), "send at least one of text, refs, data, release and to")
   .refine((e) => !e.release || [e.text, e.refs, e.data, e.view, e.to].every((given) => given === undefined), "a release goes with id and after, and nothing else")
@@ -98,7 +98,7 @@ export function shown(entry: Entry, others: Entry[]): Shown {
   return {
     ...forReporter(entry),
     view: entry.view,
-    ...(entry.tagged && { to: entry.tagged.map(tag) }),
+    ...(entry.tagged && { to: names(entry.tagged) }),
     expectedActors: entry.expected_actors,
     ...(gate && { gate }),
     ...(by && { releasedAt: by.at }),
@@ -109,6 +109,7 @@ export function shown(entry: Entry, others: Entry[]): Shown {
 
 /** The name someone is tagged by. */
 const tag = (m: Tagged) => m.name ?? (m.type === "reporter" ? "reporter" : "support");
+const names = (tagged: Tagged[]) => [...new Set(tagged.map(tag))];
 
 const said = ({ text, refs, data }: Entry): ForReporter => ({ ...(text !== null && { text }), ...(refs && { refs }), ...(data && { data }) });
 
@@ -116,9 +117,14 @@ function forReporter(entry: Entry) {
   return { id: entry.id, at: entry.at, actor: entry.actor, ...said(entry) };
 }
 
-/** An entry as someone is sent it. A reporter isn't told who else can view it, who is expected, or that there is a gate. */
-export function sent(entry: Entry, to: Actor, others: Entry[]): ReturnType<typeof forReporter> | Shown {
-  return to.type === "reporter" ? forReporter(entry) : shown(entry, others);
+/** Theirs say who they tagged, and so who has them. */
+function toReporter(entry: Entry) {
+  return { ...forReporter(entry), ...(entry.actor.type === "reporter" && { to: entry.tagged ? names(entry.tagged) : ["support"] }) };
+}
+
+/** An entry as someone is sent it. A reporter isn't told who else can view it, who support tagged, who is expected, or that there is a gate. */
+export function sent(entry: Entry, to: Actor, others: Entry[]): ReturnType<typeof toReporter> | Shown {
+  return to.type === "reporter" ? toReporter(entry) : shown(entry, others);
 }
 
 /** Whose turn it is, as someone is told it, and what is held. A reporter learns only whether someone wrote since they last did. */

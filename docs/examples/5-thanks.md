@@ -21,9 +21,10 @@ answer: 201
         at: 10:00
         actor: Mina (reporter)
         text: "Where is the export?"
+        to: [support]
 ```
 
-**Next in t1:** agent support
+**Next in t1:** support
 
 ## Sam answers
 
@@ -61,9 +62,15 @@ answer: 201
     at: 10:02
     actor: Mina (reporter)
     text: "Found it, thanks!"
+    to: [support]
+  since:
+    - id: e2
+      at: 10:01
+      actor: Sam (human support)
+      text: "Under Settings."
 ```
 
-**Next in t1:** agent support
+**Next in t1:** support
 
 ## The agent sees nothing is owed
 
@@ -98,9 +105,11 @@ answer: 201
     at: 10:04
     actor: Mina (reporter)
     text: "Does it have my notes too?"
+    to: [support]
+  since: []
 ```
 
-**Next in t1:** agent support
+**Next in t1:** support
 
 ## What each of them sees of t1
 

@@ -4,7 +4,7 @@ As in a group chat: tag who should act, and whoever replies has acted. ask-us co
 
 *Written by `test/examples.test.ts` from what ask-us really answers. [How to read it](README.md).*
 
-## Mina asks, and tags nobody: it's for support
+## Mina asks, and tags nobody: it's for support, agents and people alike
 
 ```yaml
 Mina: POST /ask-us/threads
@@ -21,11 +21,12 @@ answer: 201
         at: 10:00
         actor: Mina (reporter)
         text: "My chart is empty."
+        to: [support]
 ```
 
-**Next in t1:** agent support
+**Next in t1:** support
 
-## The agent brings in a person
+## The agent hands it to a person
 
 ```yaml
 helper: POST /threads/t1/log
@@ -98,6 +99,7 @@ answer: 200
         at: 10:00
         actor: Mina (reporter)
         text: "My chart is empty."
+        to: [support]
       - id: e4
         at: 10:02
         actor: Sam (human support)
@@ -118,9 +120,15 @@ answer: 201
     at: 10:03
     actor: Mina (reporter)
     text: "Still empty."
+    to: [Sam, support]
+  since:
+    - id: e4
+      at: 10:02
+      actor: Sam (human support)
+      text: "Fixed, try again."
 ```
 
-**Next in t1:** agent support, Sam
+**Next in t1:** support, Sam
 
 ## The agent answers. That doesn't act for Sam
 
@@ -170,7 +178,7 @@ answer: 201
 
 **Next in t1:** reporter
 
-## Or she tags support again
+## Mina writes before reading that, and finds it in the answer
 
 ```yaml
 Mina: POST /ask-us/threads/t1/log
@@ -184,9 +192,19 @@ answer: 201
     at: 10:06
     actor: Mina (reporter)
     text: "Reloading did it, thanks! Can you add this to the help?"
+    to: [support]
+  since:
+    - id: e6
+      at: 10:04
+      actor: helper (agent support)
+      text: "Reload the page once."
+    - id: e7
+      at: 10:05
+      actor: Sam (human support)
+      text: "Which browser is it?"
 ```
 
-**Next in t1:** agent support
+**Next in t1:** support
 
 ## The agent did it, and nothing more is needed
 

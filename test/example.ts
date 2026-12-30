@@ -40,7 +40,7 @@ export class Example {
     const id = method === "POST" && response.ok ? /t\d+/.exec(path)?.[0] ?? `t${String(this.#threads)}` : undefined;
     if (id) {
       const { expectedActors = [] } = (await this.#read("Sam", id)).thread;
-      this.#lines.push("", `**Next in ${id}:** ${expectedActors.map((m) => m.name ?? m.type).join(", ") || "nobody"}`);
+      this.#lines.push("", `**Next in ${id}:** ${next(expectedActors)}`);
     }
   }
 
@@ -87,6 +87,13 @@ export class Example {
   #shown(text: string): string[] {
     return isJson(text) ? written(JSON.parse(this.#tidy(JSON.stringify(shorter(JSON.parse(text)))))) : text.trimEnd().split("\n");
   }
+}
+
+/** Anyone on support is two matchers, for agents and for humans. */
+function next(expected: { type: string; name?: string | undefined }[]): string {
+  const names = expected.map((m) => m.name ?? m.type);
+  const all = names.includes("agent support") && names.includes("human support");
+  return [...(all ? ["support"] : []), ...names.filter((name) => !all || !name.endsWith(" support"))].join(", ") || "nobody";
 }
 
 const isJson = (text: string) => text.startsWith("{");

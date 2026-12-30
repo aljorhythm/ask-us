@@ -63,7 +63,7 @@ test("someone asks, support finds it and answers, and they hear back", async () 
   expect(await waiting({ authorization: helper })).toContain(thread);
   expect(await news(as(reporter))).toEqual([]);
 
-  expect((await write({ authorization: helper }, thread, { text: "A skipped day makes the chart draw nothing." })).status).toBe(201);
+  expect((await write({ authorization: helper }, thread, { text: "A skipped day makes the chart draw nothing.", to: ["sam"] })).status).toBe(201);
   expect(await waiting({ authorization: helper })).not.toContain(thread);
   expect(await waiting({ authorization: sam })).toContain(thread);
 
@@ -103,7 +103,7 @@ describe("what a reporter can reach", () => {
     ];
     for (const answer of answers) {
       const sent = JSON.stringify(answer.body);
-      for (const hidden of ["SECRET", "broken", "helper", "gate", "view", "support"]) expect(sent).not.toContain(hidden);
+      for (const hidden of ["SECRET", "broken", "helper", "gate", "view", " support"]) expect(sent).not.toContain(hidden);
     }
   });
 

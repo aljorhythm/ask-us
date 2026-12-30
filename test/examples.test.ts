@@ -73,8 +73,8 @@ example("3-held-and-replaced", "An answer is held, and a human writes their own"
 
 example("4-between-support", "Support talks it over", "What support writes to each other is theirs, unless they say otherwise.", async (x) => {
   await x.step("Mina", "Mina asks", "POST /ask-us/threads", { id: "e1", text: "Can you bring back a log I deleted?" });
-  await x.step("helper", "The agent doesn't know, and asks", "POST /threads/t1/log", { id: "e2", text: "Sam: is there a backup?" });
-  await x.step("Sam", "Sam tells the agent", "POST /threads/t1/log", { id: "e3", text: "No, there isn't." });
+  await x.step("helper", "The agent doesn't know, and asks", "POST /threads/t1/log", { id: "e2", text: "Is there a backup?", to: ["Sam"] });
+  await x.step("Sam", "Sam tells the agent", "POST /threads/t1/log", { id: "e3", text: "No, there isn't.", to: ["helper"] });
   await x.step("helper", "The agent answers Mina", "POST /threads/t1/log", { id: "e4", after: "e3", text: "Sorry, deleting can't be undone.", view: all });
   await x.sees("t1", "Mina", "Sam");
 });
@@ -89,15 +89,15 @@ example("5-thanks", "A thank you that needs no reply", "Mina's agent doesn't say
 });
 
 example("6-tagging", "Tagging who should act", "As in a group chat: tag who should act, and whoever replies has acted. ask-us controls who can be tagged.", async (x) => {
-  await x.step("Mina", "Mina asks, and tags nobody: it's for support", "POST /ask-us/threads", { id: "e1", text: "My chart is empty." });
-  await x.step("helper", "The agent brings in a person", "POST /threads/t1/log", { id: "e2", text: "A skipped day makes the chart draw nothing.", to: ["Sam"] });
+  await x.step("Mina", "Mina asks, and tags nobody: it's for support, agents and people alike", "POST /ask-us/threads", { id: "e1", text: "My chart is empty." });
+  await x.step("helper", "The agent hands it to a person", "POST /threads/t1/log", { id: "e2", text: "A skipped day makes the chart draw nothing.", to: ["Sam"] });
   await x.step("Mina", "Mina can't tag Sam yet, who hasn't answered her", "POST /ask-us/threads/t1/log", { id: "e3", text: "Sam, can you look?", to: ["Sam"] });
   await x.step("Sam", "Sam answers, and needs nothing back", "POST /threads/t1/log", { id: "e4", after: "e2", text: "Fixed, try again.", view: all });
   await x.step("Mina", "Nobody has to act, and Mina has news", "GET /ask-us/threads/t1");
   await x.step("Mina", "It isn't fixed. Now she can tag Sam, and support as well", "POST /ask-us/threads/t1/log", { id: "e5", text: "Still empty.", to: ["Sam", "support"] });
   await x.step("helper", "The agent answers. That doesn't act for Sam", "POST /threads/t1/log", { id: "e6", after: "e5", text: "Reload the page once.", view: all });
   await x.step("Sam", "Sam asks Mina something, and needs an answer", "POST /threads/t1/log", { id: "e7", after: "e6", text: "Which browser is it?", view: all, to: ["reporter"] });
-  await x.step("Mina", "Or she tags support again", "POST /ask-us/threads/t1/log", { id: "e8", text: "Reloading did it, thanks! Can you add this to the help?", to: ["support"] });
+  await x.step("Mina", "Mina writes before reading that, and finds it in the answer", "POST /ask-us/threads/t1/log", { id: "e8", text: "Reloading did it, thanks! Can you add this to the help?", to: ["support"] });
   await x.step("helper", "The agent did it, and nothing more is needed", "POST /threads/t1/log", { id: "e9", after: "e8", text: "Added.", view: all });
   await x.sees("t1", "Mina", "Sam");
 });
@@ -141,4 +141,5 @@ example("8-supports-mistakes", "What goes wrong on support's side", "Nobody answ
 example("9-the-guides", "What each side is told first", "All that someone needs to begin, from the address alone.", async (x) => {
   await x.step("Mina, signed out", "At the app's address", "GET /ask-us");
   await x.step("helper", "At ask-us's own", "GET /");
+  await x.step("helper", "Who there is to tag", "GET /support");
 });

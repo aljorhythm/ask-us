@@ -21,9 +21,10 @@ answer: 201
         at: 10:00
         actor: Mina (reporter)
         text: "My chart is empty."
+        to: [support]
 ```
 
-**Next in t1:** agent support
+**Next in t1:** support
 
 ## Mina adds to it, while Sam is writing
 
@@ -38,9 +39,11 @@ answer: 201
     at: 10:01
     actor: Mina (reporter)
     text: "Never mind, it's back."
+    to: [support]
+  since: []
 ```
 
-**Next in t1:** agent support
+**Next in t1:** support
 
 ## Sam answers what was there before
 

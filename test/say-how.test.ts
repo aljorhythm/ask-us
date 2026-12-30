@@ -36,7 +36,7 @@ describe("the app's address says how to use it", () => {
     const guide = await at("GET", path);
     expect([guide.status, guide.headers.get("content-type")]).toEqual([200, "text/plain; charset=utf-8"]);
     const text = await guide.text();
-    for (const part of ["Send exactly the same again", "can't be changed or deleted", "read the thread for what came between", "If you want a person", "add their name"]) expect(text).toContain(part);
+    for (const part of ["Send exactly the same again", "can't be changed or deleted", "read the thread for what came between", "If you want a person", "add their name", '"support"] for both', "you may not have seen it yet"]) expect(text).toContain(part);
     for (const call of ["POST /ask-us/threads\n", "POST /ask-us/threads/{id}/log\n", "GET /ask-us/threads\n", "GET /ask-us/threads/{id}\n"]) expect(text).toContain(call);
   });
 
@@ -53,7 +53,7 @@ describe("the app's address says how to use it", () => {
 test("ask-us's own address says how support uses it", async () => {
   const guide = await ask({}, "GET", "/");
   const text = await guide.text();
-  for (const part of ["GET /threads?expectedActor=me", "\"held\"", "GET /threads?reporter=", "asks for a person", "tag them", "gate.why", "POST /threads/{id}/log", "/openapi.json"]) expect(text).toContain(part);
+  for (const part of ["GET /threads?expectedActor=me", "\"held\"", "GET /threads?reporter=", "asks for a person", "tag them", "GET /support", "never does for a human", "gate.why", "POST /threads/{id}/log", "/openapi.json"]) expect(text).toContain(part);
 });
 
 test("a thread that isn't there gets one answer, whatever was asked for", async () => {
@@ -93,7 +93,7 @@ test("a reporter is told whether there is news, and never who is expected", asyn
 test("sent again but not quite the same, they learn that the first was kept, and make no second", async () => {
   const first = { id: randomUUID(), text: "My chart is empty.", refs: [{ kind: "page", ref: "/chart" }] };
   await send(mina, "/threads", first);
-  const kept = [409, "id_reused", "A message with this id was kept already, and this one differs. If it's the same message, there is nothing more to do. If it's another, make a new id."];
+  const kept = [409, "id_reused", "A message with this id was kept already, and this one differs, so nothing changed. If it says the same, there is nothing more to do. To say something else, or to tag someone, make a new id."];
   expect(await why(await send(mina, "/threads", { id: first.id, text: first.text }))).toEqual(kept);
   const other = { ...mina, "ask-us-reporter": "id=u3" };
   expect(await why(await send(other, "/threads", first))).toEqual([409, "id_reused", "This id was used for something else. Make a new one."]);

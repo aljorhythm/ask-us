@@ -21,9 +21,10 @@ answer: 201
         at: 10:00
         actor: Mina (reporter)
         text: "Can I get my data into a spreadsheet?"
+        to: [support]
 ```
 
-**Next in t1:** agent support
+**Next in t1:** support
 
 ## The agent asks Mina something, and promises a day: it's held, for Sam
 
@@ -85,6 +86,7 @@ answer: 200
         at: 10:00
         actor: Mina (reporter)
         text: "Can I get my data into a spreadsheet?"
+        to: [support]
 ```
 
 ## Sam reads it, with what is held
@@ -114,7 +116,7 @@ answer: 200
         actor: Mina (reporter)
         text: "Can I get my data into a spreadsheet?"
         view: [reporter, agent support, human support]
-        expectedActors: [agent support]
+        expectedActors: [agent support, human support]
       - id: e2
         at: 10:01
         actor: helper (agent support)
@@ -171,6 +173,7 @@ answer: 200
         at: 10:00
         actor: Mina (reporter)
         text: "Can I get my data into a spreadsheet?"
+        to: [support]
       - id: e2
         at: 10:03
         actor: helper (agent support)
@@ -190,9 +193,15 @@ answer: 201
     at: 10:04
     actor: Mina (reporter)
     text: "CSV, please."
+    to: [support]
+  since:
+    - id: e2
+      at: 10:03
+      actor: helper (agent support)
+      text: "It will be there by Friday. Which format do you need?"
 ```
 
-**Next in t1:** agent support
+**Next in t1:** support
 
 ## What each of them sees of t1
 

@@ -7,12 +7,14 @@ Use the app's own sign-in on every call but this one. Bodies are JSON.
 Start a thread, one for each matter
   POST ${at}/threads
   {"id": "<a new UUID you make up>", "text": "My chart is empty, but I logged all week."}
+  It goes to support, people and agents alike. If you want a person, say so in the text.
 
 Add to it
   POST ${at}/threads/{id}/log
   {"id": "<another new UUID>", "text": "It started on Monday."}
-  It goes to support, where an agent reads it first if they have one. If you want a person, say so in the text.
-  To write to someone who answered you in this thread, add their name: "to": ["<name>"]. An @name in the text does nothing.
+  It goes to support again. To tag someone who answered you in this thread instead, add their name: "to": ["<name>"], or
+  "to": ["<name>", "support"] for both. An @name in the text does nothing. "to" on your message says who has it.
+  "since" in the answer is what they wrote since your message before: read it, you may not have seen it yet.
   When nothing more is needed, such as after a "thanks", add "to": [].
 
 See whether there is news
@@ -47,17 +49,22 @@ Everything one person asked, waiting or not
 Read one, with everything you may view
   GET /threads/{id}
 
-Write to the rest of support. The reporter can't view it, and the other side of support, agents or humans, acts next
+Write to the rest of support. The reporter can't view it
   POST /threads/{id}/log
   {"id": "<a new UUID you make up>", "text": "A skipped day makes the chart draw nothing."}
-  For someone in particular, add their name: "to": ["<name>"]. If the reporter asks for a person, write here to call one.
+  To hand the thread on, tag who should act: "to": ["<name>"]. Without "to", it's still yours and everyone's who had it.
+  If the reporter asks for a person, or it isn't yours to decide, tag a human by name.
+
+Who is on support, to tag by name
+  GET /support
 
 Answer the reporter. "after" is the id of the last entry you read
   POST /threads/{id}/log
   {"id": "<a new UUID>", "after": "<entry id>", "text": "Our bug, sorry.",
    "view": [{"type": "reporter"}, {"type": "agent support"}, {"type": "human support"}]}
-  You have acted then, and nobody has to do more. If someone does, tag them: "to": ["reporter"] when you need their reply,
-  "support", or a name on support.
+  You have acted then, for everyone on support. An agent's answer never does for a human who was tagged by name: they still
+  have it. If someone has to do more, tag them: "to": ["reporter"] when you need their reply, a name on support, or "support"
+  for all of it, you included.
   From an agent, it's checked first, by rules of the app's own. If the entry comes back with gate.passed false, it's held:
   the reporter can't view it until a human lets it through. gate.why says why.
 
