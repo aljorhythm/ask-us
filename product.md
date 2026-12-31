@@ -70,7 +70,7 @@ One route to add, and it doesn't tangle with your app.
 | --- | --- |
 | Copy your users into another system, and keep them in step | No users to copy: the app says who is asking, on each request |
 | Another vendor holds what your users said | It stays in a database you run |
-| A widget or an SDK in every client | One route on the server, and two tools if the app has a connector |
+| A widget or an SDK in every client | One route on the server, and one line for agents: two tools in the app's connector, or a connector of its own |
 | Statuses and workflows to set up | A log that is only added to, and who it's waiting on |
 | Tied to one framework | An HTTP API, with a small TypeScript client if you want it |
 | Support access is all or nothing | Each agent or person may answer, or needs approval, and the log shows who did what |

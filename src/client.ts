@@ -19,12 +19,12 @@ const Entry = z.object({
   data: z.record(z.string(), z.unknown()).optional(),
   to: z.array(z.string()).optional(),
 });
-const Listed = z.object({ id: z.string(), news: z.boolean(), first: Entry, last: Entry });
+const Listed = z.object({ id: z.string(), news: z.boolean(), messages: z.number(), first: Entry, last: Entry });
 const Thread = z.object({ id: z.string(), news: z.boolean(), log: z.array(Entry) });
 
 /** An entry, as the reporter is sent it. `to` is on their own: who has it. */
 export type Entry = z.infer<typeof Entry>;
-/** A thread in a list: its first and last entry. */
+/** A thread in a list: its first and last entry, and how many there are. */
 export type Listed = z.infer<typeof Listed>;
 export type Thread = z.infer<typeof Thread>;
 

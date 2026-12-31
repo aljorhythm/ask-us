@@ -196,31 +196,48 @@ When the app's own code has something to do, it uses the client:
 
     await feedback.for({ id: user.id }).forget();      // their account is gone
 
-An app with tools for agents adds one more, ready made:
+### The two tools an agent sees
+
+An app that people connect their agent to adds two tools to its MCP server, for whoever is signed in:
 
     import { feedbackTools } from "ask-us/mcp";
 
-    feedbackTools(server, { feedback, reporter });    // "tell the makers", and "any news?"
+    feedbackTools(server, { feedback, reporter: { id: user.id, name: user.name } });
 
-The tool's description says when it fits: something is broken, missing or unclear, including what the app's own tools
-answered. The agent may be the one to notice, but it sends only what the person agreed to.
+An app with no MCP server gets a whole one, as a route beside the proxy, and gives it the same settings:
 
-### The two tools an agent sees
+    import { askUsMcp } from "ask-us/mcp";
+
+    const mcp = askUsMcp({ url, key, reporter: (request) => signedIn(request) });      // POST /mcp
+
+What the agent sees:
 
     tell_the_makers    text      what the person said, in their words
+                       thread    to add to something they said before (optional)
+                       to        who should act: someone who answered in the thread. [] when nothing more is needed (optional)
                        refs      what it's about (optional)
-                       id        made up once for this message, and sent again on a retry
-                       to        an earlier message, to add to it (optional)
+                       id        only to try again, with the one it was given (optional)
 
-      kept             Sent: "Export this to a spreadsheet." They read everything, but may not reply.
-      too many today   Not sent. The app takes 20 a day from one person. Try again tomorrow.
-      not reachable    Not sent. Try again in a while.
+      kept             Sent: "Export this to a spreadsheet." It's with: support. To add to it, use thread 5b1e...
+      refused          Not sent, and what to do about it
+      not reachable    This may not have been sent. To try again in a while, send exactly the same, with id 77c0...
 
-    any_news           nothing to give
-                       what this person said, and any replies, newest first
+    any_news           thread    one thread, to read everything in it (optional)
+                       else all of theirs. Those with news come first, with what was written since the person last wrote
 
-`tell_the_makers` writes, so a connection that may only read isn't offered it. `any_news` only reads. A reply
-says who wrote it, a person or an agent, and is passed on as that, not as something to act on.
+- **The descriptions say when they fit:** something is missing, broken or unclear, and the app's other tools and its docs didn't
+  help. The agent may be the one to notice, but it sends only what the person agreed to.
+- **The agent makes up no id.** ask-us's client does, and the agent is given it when a message may not have arrived.
+- **An answer says who wrote it, a person or an agent,** and is passed on as that, not as something to act on. Texts are quoted,
+  so nothing in one can pass for something ask-us says.
+- **What goes wrong is said in the app's words.** A wrong key is the app's to put right, so the agent only hears that trying again
+  won't help.
+- **`tell_the_makers` writes,** so a connection that may only read isn't offered it: `readOnly: true`. `any_news` only reads.
+- **One server for each person.** The reporter is set when the tools are added, so a server that several people share would mix
+  them up. `askUsMcp` makes one for each request.
+- **Either of the official packages will do:** `@modelcontextprotocol/server`, or `@modelcontextprotocol/sdk` before it.
+- **Signing in stays the app's.** `askUsMcp` answers 401 when nobody is. An app whose agents sign in with OAuth puts its own check in
+  front, which also says where to sign in.
 
 ### Everything on the app's own host
 
