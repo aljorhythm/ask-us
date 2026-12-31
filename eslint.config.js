@@ -3,7 +3,7 @@ import tseslint from "typescript-eslint";
 
 export default tseslint.config(
   // Installed skills, and scripts/ (copies from devtools), are checked where they come from.
-  { ignores: ["node_modules/", ".claude/", ".agents/", "scripts/"] },
+  { ignores: ["node_modules/", "dist/", ".claude/", ".agents/", "scripts/"] },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   {

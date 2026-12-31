@@ -62,6 +62,24 @@ node src/cli.ts add human sam --shows support,reporter       # asks for a passwo
 node src/cli.ts start
 ```
 
+## Using it in an app
+
+It isn't published, so an app installs it from git. That writes the JavaScript and the types on the way:
+
+```bash
+npm install github:aljorhythm/ask-us     # needs access to this repository while it's private
+```
+
+```text
+ask-us           askUs             the app's client
+ask-us/proxy     askUsProxy        a route that passes a person's calls on
+ask-us/mcp       feedbackTools     the two tools, for the MCP server the app has
+                 askUsMcp          an MCP server with only those, for an app that has none
+ask-us/server    createAskUs       ask-us itself, to run beside the app
+```
+
+A new name is added to `exports` in `package.json`. `test/package.test.ts` installs the package as an app would, and uses each.
+
 ## Testing
 
 - `ask-us-check` runs lint, the typecheck and the tests. CI runs the same, on a real Postgres.

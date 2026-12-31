@@ -1,0 +1,58 @@
+// The package as an app installs it: packed, put in another project's node_modules, imported by its names and typechecked there.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { afterAll, beforeAll, expect, test } from "vitest";
+import { z } from "zod";
+
+const root = join(import.meta.dirname, "..");
+const app = mkdtempSync(join(tmpdir(), "ask-us-package-"));
+const installed = join(app, "node_modules/ask-us");
+const run = (command: string, ...args: string[]) => execFileSync(command, args, { cwd: app, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+
+const uses = `import { askUs } from "ask-us";
+import { askUsMcp, feedbackTools } from "ask-us/mcp";
+import { askUsProxy } from "ask-us/proxy";
+import { createAskUs } from "ask-us/server";
+
+const copy = { url: "http://localhost:1", key: "k", reporter: () => ({ id: "u2" }) };
+const feedback = askUs(copy);
+const added: string[] = [];
+feedbackTools({ registerTool: (name: string) => added.push(name) }, { feedback, reporter: { id: "u2" } });
+const sent = await feedback.for({ id: "u2" }).send({ text: "Hello." });
+// @ts-expect-error a key is needed: this fails if the types got lost on the way
+export const noKey = () => askUs({ url: "http://localhost:1" });
+console.log(added.join(), sent.ok, typeof askUsMcp(copy), typeof askUsProxy(copy), typeof createAskUs({ database: "postgres://localhost/none" }).listen);
+`;
+
+beforeAll(() => {
+  mkdirSync(installed, { recursive: true });
+  execFileSync("npm", ["pack", "--silent", "--pack-destination", app], { cwd: root, stdio: "ignore" });
+  execFileSync("tar", ["-xzf", join(app, "ask-us-0.0.0.tgz"), "-C", installed, "--strip-components=1"]);
+  // Only what npm would install with it: a package that is needed, and only listed for development, is missing here too.
+  const { dependencies } = z.object({ dependencies: z.record(z.string(), z.string()) }).parse(JSON.parse(readFileSync(join(root, "package.json"), "utf8")));
+  for (const name of Object.keys(dependencies)) {
+    const link = join(installed, "node_modules", name);
+    mkdirSync(dirname(link), { recursive: true });
+    symlinkSync(join(root, "node_modules", name), link);
+  }
+  writeFileSync(join(app, "package.json"), '{ "type": "module" }');
+  writeFileSync(join(app, "app.ts"), uses);
+}, 120_000);
+afterAll(() => { rmSync(app, { recursive: true }); });
+
+test("its names can be imported, and what they give works", () => {
+  expect(run("node", "app.ts")).toBe("tell_the_makers,any_news false function function function\n");
+});
+
+test("it brings its types", () => {
+  const types = join(root, "node_modules/@types");
+  expect(run(process.execPath, join(root, "node_modules/typescript/bin/tsc"), "--noEmit", "--strict", "--target", "ES2024", "--module", "nodenext", "--skipLibCheck", "--typeRoots", types, "--types", "node", "app.ts")).toBe("");
+}, 60_000);
+
+test("it has the command, and the tables", () => {
+  expect(run("node", join(installed, "dist/cli.js"))).toContain("ask-us start");
+  expect(readdirSync(join(installed, "dist/migrations")).sort()).toEqual(readdirSync(join(root, "src/migrations")).sort());
+  expect(readdirSync(installed).sort()).toEqual(["LICENSE", "README.md", "dist", "node_modules", "package.json"]);
+});

@@ -21,6 +21,6 @@ TypeScript package and Postgres only. What's left is how the code is run and tes
 
 ## Consequences
 
-- Node doesn't run TypeScript from inside `node_modules`, so publishing will need a step that writes JavaScript. That is
-  decided with the first release.
+- Node doesn't run TypeScript from inside `node_modules`, so what an app installs is JavaScript and types, which `tsc` writes to
+  `dist/` when the package is packed or installed from git. Nothing here runs from `dist/`.
 - PGlite is one connection. Two writers at once have to be tested against a real Postgres.
