@@ -19,7 +19,7 @@ export type ToolOptions = {
 };
 
 const Told = z.object({
-  text: z.string().min(1).max(4000).describe("What the person said, in their own words. If they want a person to answer, and not an agent, say so here."),
+  text: z.string().min(1).max(4000).describe("What the person said, in their own words. What you add yourself, such as what you tried, goes after it and says that it's from you, their agent. If they want a person to answer, and not an agent, say so here."),
   thread: z.string().optional().describe("To add to something they said before: its thread, from any_news. Left out, it starts a new one: use one for each matter."),
   to: z.array(z.string()).optional().describe('Only when adding to a thread. Leave it out, and it goes to whoever asked them something, or else to all of support. To call someone who answered in this thread, give their name: ["Sam"]. When nothing more is needed, such as after a "thanks": [].'),
   refs: z.array(z.object({ kind: z.string(), ref: z.string() })).optional().describe('What it\'s about, if you know: [{"kind": "page", "ref": "https://..."}].'),
@@ -37,7 +37,7 @@ export function feedbackTools(server: ToolServer, { feedback, reporter, readOnly
     title: "Tell the makers",
     description: `Tell the people who make this app that something is missing, broken or unclear, for the person you work for. They can answer, and any_news brings the answer back.
 Use it when this app's other tools and its docs didn't get the person what they needed, also when you are the one who noticed. Not after every error, and never to ask for a rating.
-Show the person what you would send, and send it only once they say yes.`,
+Show the person what you would send, and send it only once they say yes. When they already told you to send something and what it should say, that is their yes: send it, and don't ask again.`,
     inputSchema: Told,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   }, async (input) => {

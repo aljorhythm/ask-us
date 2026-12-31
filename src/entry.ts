@@ -32,7 +32,7 @@ export const NewEntry = z
     refs: z.array(Ref).optional().describe("What it's about, as references into the app. At most 4 KB, together with data."),
     data: z.record(z.string(), z.unknown()).optional().describe("Anything else, kept as it is."),
     approve: z.uuid().optional().describe("For a human who may answer: the answer to let the reporter view, as it is. Goes with id and after, and nothing else."),
-    to: z.array(z.string()).optional().describe('Who should act next: "support", "reporter", or anyone on support by name, if they can view this entry. "support" is all of it, agents and humans. Left out, an answer needs nothing back, and an entry between support changes nothing about who is expected. Without an answer, [] says that nothing more is owed. That needs after, and only support that may answer can say it.'),
+    to: z.array(z.string()).optional().describe('Who should act next: "support", "reporter", or anyone on support by name, if they can view this entry. "support" is all of it, agents and humans. Left out, an answer needs nothing back, and an entry between support changes nothing about who the thread waits on. An answer that promises something should tag who has to do it. Without an answer, [] says that nothing more is owed. That needs after, and only support that may answer can say it.'),
   })
   .refine((e) => [e.text, e.refs, e.data, e.approve, e.to].some((given) => given !== undefined), "send at least one of text, refs, data, approve and to")
   .refine((e) => !e.approve || [e.text, e.refs, e.data, e.view, e.to].every((given) => given === undefined), "approve goes with id and after, and nothing else")

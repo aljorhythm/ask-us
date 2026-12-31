@@ -54,7 +54,11 @@ Everything one person asked, waiting or not
 Read one, with everything you may view
   GET /threads/{id}
 
-Write to the rest of support. The reporter can't view it
+There are two kinds of message, and "view" tells them apart
+  A note      without "view"    only support sees it, and it needs no "after"
+  An answer   with "view"       the reporter sees it too, and it needs "after"
+
+Write a note to the rest of support
   POST /threads/{id}/log
   {"id": "<a new UUID you make up>", "text": "A skipped day makes the chart draw nothing."}
   To hand the thread on, tag who should act: "to": ["<name>"]. Without "to", it's still yours and everyone's who had it.
@@ -70,11 +74,14 @@ Answer the reporter. "after" is the id of the last entry you read
   You have acted then, for everyone on support. An agent's answer never does for a human who was tagged by name: they still
   have it. If someone has to do more, tag them: "to": ["reporter"] when you need their reply, a name on support, or "support"
   for all of it, you included.
+  Does it promise something, such as a fix or a date? Tag whoever on support has to do it, or nobody is reminded of it.
   From an agent, it's checked first, by rules of the app's own. If it comes back with "approval", the
-  reporter can't view it until a human approves it. approval.why says why.
+  reporter can't view it until a human approves it. approval.why says why. Its thread waits on a human by itself, and what it
+  tags counts once it's approved.
   A human's own answer goes out at once, and any that waited for approval then can't any more.
 
-Humans who may answer: approve an answer as it is. Then whoever its "to" tags has to act
+Humans who may answer: approve an answer as it is. Then whoever its "to" tags has to act. If it promises something and tags
+nobody, write a note after it that tags who has to do it
   POST /threads/{id}/log
   {"id": "<a new UUID>", "after": "<entry id>", "approve": "<the answer's id>"}
 
