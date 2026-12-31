@@ -5,3 +5,6 @@ node_modules/
 # Installed agent skills: restore with ask-us-skills-install
 .claude/skills
 .agents/
+
+# Written by npm run build
+dist/
