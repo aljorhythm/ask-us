@@ -37,6 +37,7 @@ flowchart LR
 
 - **It comes at the moment someone needed it,** in their own words.
 - **Answer where they asked.** The reply comes back through their agent: no support site, no other account.
+- **Answer from Claude, or any agent of yours.** It reads you what came in, and sends or approves an answer when you say so.
 - **No support team needed.** An agent can look into it with your code at hand and write the answer. You step in where it matters.
 - **No tickets to close.** Each conversation knows who it's waiting on, so what's waiting on you is one list.
 

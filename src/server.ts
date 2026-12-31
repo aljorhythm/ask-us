@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { Readable } from "node:stream";
 import pg from "pg";
+import { humanOfTheApp } from "./callers.ts";
 import { handler, theApp, type Options } from "./http.ts";
 import { migrate } from "./migrate.ts";
 import { poolSql, type Sql } from "./sql.ts";
@@ -32,6 +33,8 @@ export function askUsOn(sql: Sql, options: Options = {}) {
   return {
     /** For the app's own code only: it's trusted to say who the reporter is. Never put it on an address. */
     inside: once(asApp),
+    /** One human on support, whom the app has signed in and knows to be on it: for `supportTools`. For the app's own code only, as `inside` is. */
+    support: ({ name }: { name: string }) => ({ inside: once(handler(sql, options, () => humanOfTheApp(sql, name))) }),
     /** The whole API, for whoever has credentials: what support uses. The app may serve it on an address. */
     handle: once(withCredentials),
     listen: (port: number) => serve(sql, port, options),
