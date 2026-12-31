@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
 import { migrate } from "../src/migrate.ts";
-import { pgliteSql } from "./pglite.ts";
+import { pgliteSql } from "../src/pglite.ts";
 import { poolSql, type Sql } from "../src/sql.ts";
 
 /** Set in CI: the tests then run on this Postgres, each file in a database of its own. Otherwise on PGlite, in memory. */

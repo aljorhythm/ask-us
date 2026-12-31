@@ -24,6 +24,8 @@ src/guide.ts          what each side is told at its address, in short
 src/filter.ts         which threads to list
 src/openapi.ts        the API described, for whoever has only that
 src/server.ts         that API on a port
+src/dev.ts            an ask-us in memory, to try it in an app
+src/pglite.ts         Postgres in memory, behind the same interface as a real one
 src/client.ts         the app's side, for its own code
 src/proxy.ts          the app's side, on a path of its own
 src/mcp.ts            the two tools for a person's agent, and an MCP server with only those
@@ -31,7 +33,7 @@ src/reach.ts, body.ts what those share: calling ask-us, and reading a body
 src/cli.ts, add.ts    the ask-us command
 src/migrate.ts        brings the tables up to date, from the SQL files in src/migrations/
 src/sql.ts            the few things ask-us needs of a database
-test/                 the tests, and PGlite behind the same interface as Postgres
+test/                 the tests
 docs/design.md        how it works: the model, the API, storage
 docs/examples/        whole conversations, written by test/examples.test.ts
 docs/adr/             decisions, and why
@@ -76,7 +78,18 @@ ask-us/proxy     askUsProxy        a route that passes a person's calls on
 ask-us/mcp       feedbackTools     the two tools, for the MCP server the app has
                  askUsMcp          an MCP server with only those, for an app that has none
 ask-us/server    createAskUs       ask-us itself, to run beside the app
+ask-us/dev       devAskUs          an ask-us in memory, to try it in the app: with made-up data only
 ```
+
+To try the whole loop in the app before running ask-us beside it, with [PGlite](https://pglite.dev) installed:
+
+```ts
+const dev = await devAskUs(new PGlite(), { at: "/ask-us-support" });
+const feedback = askUs(dev);                      // for the tools and the app's own code
+// and serve dev.support(request) at /ask-us-support: that page says how to answer, as an agent or as a human
+```
+
+That page gives anyone who opens it a way in as support, so it belongs in a preview, and never where people's own words are kept.
 
 A new name is added to `exports` in `package.json`. `test/package.test.ts` installs the package as an app would, and uses each.
 

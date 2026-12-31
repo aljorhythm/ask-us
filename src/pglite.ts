@@ -1,5 +1,5 @@
 import type { PGlite, Transaction } from "@electric-sql/pglite";
-import type { Query, Sql } from "../src/sql.ts";
+import type { Query, Sql } from "./sql.ts";
 
 const on = (db: PGlite | Transaction): Query => ({
   query: async (text, values = []) => (await db.query(text, values)).rows,

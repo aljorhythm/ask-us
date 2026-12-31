@@ -13,6 +13,7 @@ const run = (command: string, ...args: string[]) => execFileSync(command, args, 
 
 const uses = `import { askUs } from "ask-us";
 import { askUsMcp, feedbackTools } from "ask-us/mcp";
+import { devAskUs } from "ask-us/dev";
 import { askUsProxy } from "ask-us/proxy";
 import { createAskUs } from "ask-us/server";
 
@@ -23,7 +24,7 @@ feedbackTools({ registerTool: (name: string) => added.push(name) }, { feedback, 
 const sent = await feedback.for({ id: "u2" }).send({ text: "Hello." });
 // @ts-expect-error a key is needed: this fails if the types got lost on the way
 export const noKey = () => askUs({ url: "http://localhost:1" });
-console.log(added.join(), sent.ok, typeof askUsMcp(copy), typeof askUsProxy(copy), typeof createAskUs({ database: "postgres://localhost/none" }).listen);
+console.log(added.join(), sent.ok, typeof askUsMcp(copy), typeof askUsProxy(copy), typeof devAskUs, typeof createAskUs({ database: "postgres://localhost/none" }).listen);
 `;
 
 beforeAll(() => {
@@ -43,7 +44,7 @@ beforeAll(() => {
 afterAll(() => { rmSync(app, { recursive: true }); });
 
 test("its names can be imported, and what they give works", () => {
-  expect(run("node", "app.ts")).toBe("tell_the_makers,any_news false function function function\n");
+  expect(run("node", "app.ts")).toBe("tell_the_makers,any_news false function function function function\n");
 });
 
 test("it brings its types", () => {

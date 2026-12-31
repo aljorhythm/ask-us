@@ -2,11 +2,12 @@
 // two agents and two humans on support. What it prints is all a tester needs, and says nothing of what's inside.
 import { PGlite } from "@electric-sql/pglite";
 import { add } from "../src/add.ts";
+import { noPromises } from "../src/dev.ts";
 import { migrate } from "../src/migrate.ts";
 import { askUsMcp } from "../src/mcp.ts";
 import { askUsProxy } from "../src/proxy.ts";
 import { listen, serve } from "../src/server.ts";
-import { pgliteSql } from "../test/pglite.ts";
+import { pgliteSql } from "../src/pglite.ts";
 
 const password = "only-for-dev";
 const sql = pgliteSql(new PGlite());
@@ -18,11 +19,8 @@ const trainee = await more("agent", "trainee");
 await more("human", "sam", "--shows", "support,reporter");
 await more("human", "kim");
 
-const promise = /[$€£] ?\d|\btomorrow\b|\bnext (?:week|month)\b|\b(?:by|on|before|until|within|in) (?:\d|(?:an?|two|three|a few) (?:hour|day|week|month)|(?:mon|tues|wednes|thurs|fri|satur|sun)day)/i;
 const first = Number(process.env.PORT ?? 3000);
-const ask = await serve(sql, first, {
-  check: (answer) => Promise.resolve(promise.test(answer.text ?? "") ? { passed: false, why: "seems to promise a day, a time or a price" } : { passed: true }),
-});
+const ask = await serve(sql, first, { check: noPromises });
 
 /** Whoever signs in with a username and the password is that person. */
 const signedIn = (request: Request) => {
