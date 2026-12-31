@@ -55,8 +55,9 @@ flowchart LR
 **Status:** the first loop works, over HTTP: an app sends what someone said, support finds it and answers, and the answer
 comes back. An answer from an agent goes through the app's own check, and needs a human's approval if it doesn't pass. An app runs it
 inside its own server or beside it, and adds the proxy, the client or the two tools for agents. It isn't on npm
-yet; [development.md](development.md#using-it-in-an-app) says how to try it, and how to add it to an app before then.
+yet; [Adding it to an app](docs/adding-it.md) is all you write, and says how to install it before then.
 
+- [docs/adding-it.md](docs/adding-it.md): adding it to an app.
 - [product.md](product.md): what it's like, what agents and people can count on, and the first version.
 - [docs/design.md](docs/design.md): how it works.
 - [docs/examples](docs/examples/README.md): whole conversations, request by request.

@@ -1,0 +1,32 @@
+// The app on this computer only, with what was said kept in data/. Its sign-in is a stand-in: whoever you say you are.
+import { mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { PGlite } from "@electric-sql/pglite";
+import { add } from "../src/add.ts";
+import { pgliteSql } from "../src/pglite.ts";
+import { migrate } from "../src/migrate.ts";
+import { askUsOn, listen } from "../src/server.ts";
+import { ownApp } from "./app.ts";
+
+const folder = fileURLToPath(new URL("../data", import.meta.url));
+mkdirSync(folder, { recursive: true });
+const sql = pgliteSql(new PGlite(folder));
+
+const [command, name] = process.argv.slice(2);
+if (command === "agent" && name) {
+  await migrate(sql);
+  console.log(await add(sql, ["agent", name, "--shows", "support,reporter"], () => Promise.reject(new Error("no password"))));
+  await sql.close();
+} else {
+  const onSupport = (process.env.ASK_US_MAKERS ?? "sam").split(",");
+  const makers = askUsOn(sql);
+  const { port, close } = await listen(ownApp({ makers, onSupport, signedIn: (request) => new URL(request.url).searchParams.get("as") ?? undefined }), Number(process.env.PORT ?? 3000), "127.0.0.1");
+  const at = `http://localhost:${String(port)}`;
+  console.log(`ask-us's own app, on this computer only. What is said is kept in data/.
+
+  As someone adding ask-us to their app    claude mcp add --transport http ask-us '${at}/mcp?as=mina'
+  As one of its makers                     claude mcp add --transport http ask-us-support '${at}/mcp?as=${onSupport[0] ?? ""}'
+
+Any name will do in place of mina. ASK_US_MAKERS says who its makers are (${onSupport.join(",")}).`);
+  for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => void close().then(makers.close));
+}

@@ -51,8 +51,8 @@ export async function serve(sql: Sql, port: number, options: Options = {}): Prom
   return { ...running, close: async () => { await running.close(); await sql.close(); } };
 }
 
-/** Puts a web-standard handler on a port. */
-export async function listen(handle: (request: Request) => Promise<Response>, port: number): Promise<Running> {
+/** Puts a web-standard handler on a port, of every address this computer has unless told which. */
+export async function listen(handle: (request: Request) => Promise<Response>, port: number, host?: string): Promise<Running> {
   const server = createServer((incoming, outgoing) => {
     const request = toRequest(incoming);
     if (!request) {
@@ -65,7 +65,7 @@ export async function listen(handle: (request: Request) => Promise<Response>, po
     });
   });
   await new Promise<void>((resolve, reject) => {
-    server.once("error", reject).listen(port, resolve);
+    server.once("error", reject).listen({ port, ...(host !== undefined && { host }) }, resolve);
   });
   const address = server.address();
   return {
