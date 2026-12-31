@@ -3,11 +3,10 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { askUs, type Entry, type Failed, type Listed } from "./client.ts";
 import type { Copy, Reporter } from "./reach.ts";
+import { minute, quoted, say, type Answer, type ToolServer } from "./tools.ts";
 
-type Answer = { content: { type: "text"; text: string }[]; isError?: boolean };
-type Config = { title: string; description: string; inputSchema: z.ZodObject; annotations: { readOnlyHint: boolean; destructiveHint: boolean; openWorldHint: boolean } };
-/** An app's MCP server, from either of the official packages: `@modelcontextprotocol/server`, or `@modelcontextprotocol/sdk` before it. */
-export type ToolServer = { registerTool(name: string, config: Config, call: (input: unknown) => Promise<Answer>): unknown };
+export { supportTools, type SupportOptions } from "./support-tools.ts";
+export type { ToolServer };
 
 export type ToolOptions = {
   /** The app's client: `askUs({ url, key })`, or `askUs(createAskUs({ database }))`. */
@@ -112,15 +111,10 @@ export function askUsMcp({ reporter, name = "Tell the makers", ...copy }: McpOpt
 
 const mostRead = 10; // threads with news that are read in full
 
-const say = (...lines: string[]): Answer => ({ content: [{ type: "text", text: lines.join("\n") }] });
-
-/** Quoted, so that nothing in a text can pass for a line of its own. */
-const quoted = (text = "", most = Infinity) => JSON.stringify(text.length > most ? `${text.slice(0, most)}…` : text);
-
 const kinds = { reporter: "", "agent support": " (an agent)", "human support": " (a person)" };
 
 const written = ({ at, actor, text }: Entry, most?: number) =>
-  `  ${at.toISOString().slice(0, 16).replace("T", " ")} UTC  ${actor.type === "reporter" ? "They said" : `${actor.name ?? "Support"}${kinds[actor.type]}`}: ${text === undefined ? "(no text)" : quoted(text, most)}`;
+  `  ${minute(at)}  ${actor.type === "reporter" ? "They said" : `${actor.name ?? "Support"}${kinds[actor.type]}`}: ${text === undefined ? "(no text)" : quoted(text, most)}`;
 
 /** The last message of the reporter's own, and all that came after. */
 const sinceTheirs = (log: Entry[]) => log.slice(Math.max(0, log.findLastIndex((e) => e.actor.type === "reporter")));

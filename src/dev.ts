@@ -22,15 +22,15 @@ const promise = new RegExp(
 export const noPromises: Check = (answer) => Promise.resolve(promise.test(answer.text ?? "") ? { passed: false, why: "seems to promise a day, a time or a price" } : { passed: true });
 
 export type DevOptions = {
-  /** The path of the app's that `support` is served at, such as "/ask-us-support". */
+  /** The path of the app's that `page` is served at, such as "/ask-us-support". */
   at: string;
   check?: Check;
 };
 
 /**
  * An ask-us to try things with, on a Postgres in memory: `devAskUs(new PGlite(), { at: "/ask-us-support" })`. It has one agent and
- * one human on support, and is gone when the app stops. `support` answers anyone with how to sign in as them, so never put it where
- * people's own words are kept.
+ * one human on support, and is gone when the app stops. Otherwise it's what `createAskUs` gives. `page` answers anyone with how to sign in
+ * as them, so never put it where people's own words are kept.
  */
 export async function devAskUs(db: PGlite, { at, check = noPromises }: DevOptions) {
   const sql = pgliteSql(db);
@@ -39,19 +39,17 @@ export async function devAskUs(db: PGlite, { at, check = noPromises }: DevOption
   const password = randomBytes(9).toString("base64url");
   const helper = await addKey(sql, { type: "agent support", name: "helper", shows });
   await addHuman(sql, { name: "sam", password, shows });
-  const { inside, handle, close } = askUsOn(sql, { check });
+  const makers = askUsOn(sql, { check });
   return {
-    /** For the app's side: `askUs(dev)`. */
-    inside,
-    /** Support's side, for the app to serve at `at`. That address itself says who is on support and how to sign in. */
-    support(request: Request): Promise<Response> {
+    ...makers,
+    /** For the app to serve at `at`: support's side, over HTTP. That address itself says who is on support and how to sign in. */
+    page(request: Request): Promise<Response> {
       const { protocol, host, pathname, search } = new URL(request.url);
       const origin = `${request.headers.get("x-forwarded-proto") ?? protocol.slice(0, -1)}://${host}`;
       const path = pathname.slice(at.length);
       if (path === "" || path === "/") return Promise.resolve(new Response(handout(origin + at, helper, password), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } }));
-      return handle(new Request(origin + (path === "/guide" ? "/" : path) + search, request));
+      return makers.handle(new Request(origin + (path === "/guide" ? "/" : path) + search, request));
     },
-    close,
   };
 }
 

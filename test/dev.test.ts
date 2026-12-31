@@ -13,11 +13,11 @@ test("an ask-us to try, with support's side on a path of the app's", async () =>
     if (!sent.ok) throw new Error(sent.code);
 
     const at = "https://app.example/ask-us-support";
-    const page = await (await dev.support(new Request(at))).text();
+    const page = await (await dev.page(new Request(at))).text();
     expect(page).toContain(`${at}/threads?waitingOn=me`);
     const helper = /Bearer \S+/.exec(page)?.[0] ?? "";
     const sam = `Basic ${btoa(/sam:\S+/.exec(page)?.[0] ?? "")}`;
-    const as = (authorization: string, path: string, body?: object) => dev.support(new Request(at + path, { headers: { authorization }, ...(body && { method: "POST", body: JSON.stringify(body) }) }));
+    const as = (authorization: string, path: string, body?: object) => dev.page(new Request(at + path, { headers: { authorization }, ...(body && { method: "POST", body: JSON.stringify(body) }) }));
     expect(await (await as(sam, "/guide")).text()).toContain("GET /threads?waitingOn=me");
     expect(await (await as(sam, "/threads?waitingOn=me")).text()).toContain("My chart is empty.");
     expect((await as("Bearer wrong", "/threads")).status).toBe(401);

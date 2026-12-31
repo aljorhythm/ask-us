@@ -76,6 +76,7 @@ npm install github:aljorhythm/ask-us     # needs access to this repository while
 ask-us           askUs             the app's client
 ask-us/proxy     askUsProxy        a route that passes a person's calls on
 ask-us/mcp       feedbackTools     the two tools, for the MCP server the app has
+                 supportTools      four tools for a human on support, on the same MCP server
                  askUsMcp          an MCP server with only those, for an app that has none
 ask-us/server    createAskUs       ask-us itself, inside the app or beside it
 ask-us/dev       devAskUs          an ask-us in memory, to try it in the app: with made-up data only
@@ -93,7 +94,7 @@ To try the whole loop in the app before that, with [PGlite](https://pglite.dev) 
 ```ts
 const dev = await devAskUs(new PGlite(), { at: "/ask-us-support" });
 const feedback = askUs(dev);                      // for the tools and the app's own code
-// and serve dev.support(request) at /ask-us-support: that page says how to answer, as an agent or as a human
+// and serve dev.page(request) at /ask-us-support: that page says how to answer, as an agent or as a human
 ```
 
 That page gives anyone who opens it a way in as support, so it belongs in a preview, and never where people's own words are kept.

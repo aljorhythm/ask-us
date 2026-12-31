@@ -202,8 +202,7 @@ sequenceDiagram
   text. So an agent needs only the address and the person's sign-in.
 - **It passes on four calls:** start a thread, add to one, list their own, and read one. Deleting a reporter isn't one of them:
   the app does that itself. Anything else is a 404.
-- **It is for reporters.** How support reaches ask-us is up to whoever runs it, and ask-us has no opinion on it: support
-  needs the address and its credentials, wherever it is.
+- **It is for reporters.** Support has [tools of its own](#support-through-the-app-too), or uses the API with its credentials.
 - **It answers for itself in three cases:** 401 when nobody is signed in, 413 over 64 KB, and 502 `unreachable` when ask-us
   doesn't answer within 10 seconds.
 - **It has no other logic,** so an app in another language does the same with a few lines of its own.
@@ -259,6 +258,30 @@ What the agent sees:
 - **Either of the official packages will do:** `@modelcontextprotocol/server`, or `@modelcontextprotocol/sdk` before it.
 - **Signing in stays the app's.** `askUsMcp` answers 401 when nobody is. An app whose agents sign in with OAuth puts its own check in
   front, which also says where to sign in.
+
+### Support, through the app too
+
+Humans on support can work from their own agent, on the same MCP server. The app knows who is on support, and adds four more tools for
+them only:
+
+    import { supportTools } from "ask-us/mcp";
+
+    if (isOnSupport(user)) supportTools(server, { as: makers.support({ name: user.name }) });
+
+What the agent sees:
+
+    support_inbox      what waits for them, the longest wait first. With a thread: everything in it
+    support_note       a note for the others on support, or to hand the thread to someone
+    support_answer     an answer to the person who asked. It goes out at once, as written by the human
+    support_approve    lets an agent's answer that was held go out, as it is
+
+- **The human's agent acts as them.** They signed in to the app, and nobody else is added. Their name is on support from the first request on,
+  with no password.
+- **Approving is a human's still.** ask-us can't tell the human's yes from their agent going ahead, so it relies on two things: the tool
+  tells the agent to show the whole text and wait for a yes, and it's marked as one that can't be taken back, so the agent's app can ask
+  each time. Whoever lets their agent use `support_approve` without being asked has given that up.
+- **An agent that works by itself isn't given these.** It has a key of its own, and what it writes is checked and held as always.
+- **This needs ask-us [inside the app](#inside-the-app).** Beside it, support uses the API with their own credentials.
 
 ### Everything on the app's own host
 

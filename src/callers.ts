@@ -24,6 +24,22 @@ export async function addHuman(sql: Query, { name, password, shows = support }: 
   await add(sql, { type: "human support", name, shows, secret: await hashPassword(password) });
 }
 
+/** A human on support whose sign-in is the app's: added the first time, with no password that would let them in any other way. */
+export async function humanOfTheApp(sql: Query, name: string): Promise<Caller> {
+  const theirs = () => find(sql, "type = 'human support' AND name = $1", name);
+  const known = await theirs();
+  if (known) return known;
+  try {
+    await add(sql, { type: "human support", name, shows: [...support, { type: "reporter" }], secret: nobody });
+  } catch (error) {
+    // Two first requests at once: the other one added them.
+    const added = await theirs();
+    if (!added) throw error;
+    return added;
+  }
+  return humanOfTheApp(sql, name);
+}
+
 async function add(sql: Query, row: Omit<z.infer<typeof Row>, "id">): Promise<void> {
   if (["support", "reporter", "human", "me"].includes(row.name)) throw new Error(`Nobody can be named ${row.name}: it means something else already.`);
   const added = await sql.query("INSERT INTO ask_us.callers (id, type, name, shows, secret) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (name) DO NOTHING RETURNING id", [randomUUID(), row.type, row.name, JSON.stringify(row.shows), row.secret]);

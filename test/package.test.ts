@@ -12,7 +12,7 @@ const installed = join(app, "node_modules/ask-us");
 const run = (command: string, ...args: string[]) => execFileSync(command, args, { cwd: app, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
 const uses = `import { askUs } from "ask-us";
-import { askUsMcp, feedbackTools } from "ask-us/mcp";
+import { askUsMcp, feedbackTools, supportTools } from "ask-us/mcp";
 import { devAskUs } from "ask-us/dev";
 import { askUsProxy } from "ask-us/proxy";
 import { createAskUs } from "ask-us/server";
@@ -21,6 +21,7 @@ const copy = { url: "http://localhost:1", key: "k", reporter: () => ({ id: "u2" 
 const feedback = askUs(copy);
 const added: string[] = [];
 feedbackTools({ registerTool: (name: string) => added.push(name) }, { feedback, reporter: { id: "u2" } });
+supportTools({ registerTool: (name: string) => added.push(name) }, { as: createAskUs({ database: "postgres://localhost/none" }).support({ name: "Sam" }) });
 const sent = await feedback.for({ id: "u2" }).send({ text: "Hello." });
 // @ts-expect-error a key is needed: this fails if the types got lost on the way
 export const noKey = () => askUs({ url: "http://localhost:1" });
@@ -44,7 +45,7 @@ beforeAll(() => {
 afterAll(() => { rmSync(app, { recursive: true }); });
 
 test("its names can be imported, and what they give works", () => {
-  expect(run("node", "app.ts")).toBe("tell_the_makers,any_news false function function function function\n");
+  expect(run("node", "app.ts")).toBe("tell_the_makers,any_news,support_inbox,support_note,support_answer,support_approve false function function function function\n");
 });
 
 test("it brings its types", () => {
