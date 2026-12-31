@@ -55,6 +55,9 @@ repository, so have them work in an empty folder:
 ask-us-dev | tee /tmp/ask-us-to-test.md
 ```
 
+`ask-us-app` runs [ask-us's own app](app/app.ts) on this computer, with ask-us inside it: an MCP server with these docs, where you tell ask-us's
+makers what is missing, and answer as one of them. What is said is kept in `data/`, which isn't committed.
+
 On a database of your own:
 
 ```bash
@@ -66,38 +69,8 @@ node src/cli.ts start
 
 ## Using it in an app
 
-It isn't published, so an app installs it from git. That writes the JavaScript and the types on the way:
-
-```bash
-npm install github:aljorhythm/ask-us     # needs access to this repository while it's private
-```
-
-```text
-ask-us           askUs             the app's client
-ask-us/proxy     askUsProxy        a route that passes a person's calls on
-ask-us/mcp       feedbackTools     the two tools, for the MCP server the app has
-                 supportTools      four tools for a human on support, on the same MCP server
-                 askUsMcp          an MCP server with only those, for an app that has none
-ask-us/server    createAskUs       ask-us itself, inside the app or beside it
-ask-us/dev       devAskUs          an ask-us in memory, to try it in the app: with made-up data only
-```
-
-To run it inside the app, on the app's own database:
-
-```ts
-const makers = createAskUs({ database: process.env.DATABASE_URL });
-const feedback = askUs(makers);                   // askUsProxy and askUsMcp take { ...makers, reporter } too
-```
-
-To try the whole loop in the app before that, with [PGlite](https://pglite.dev) installed:
-
-```ts
-const dev = await devAskUs(new PGlite(), { at: "/ask-us-support" });
-const feedback = askUs(dev);                      // for the tools and the app's own code
-// and serve dev.page(request) at /ask-us-support: that page says how to answer, as an agent or as a human
-```
-
-That page gives anyone who opens it a way in as support, so it belongs in a preview, and never where people's own words are kept.
+[Adding ask-us to an app](docs/adding-it.md) has every import and what to write. It's what an agent that sets it up is given, so keep it
+short and complete.
 
 A new name is added to `exports` in `package.json`. `test/package.test.ts` installs the package as an app would, and uses each.
 

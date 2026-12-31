@@ -25,6 +25,8 @@ ask-us-watch()   ( cd "$ASK_US_ROOT" && _ask_us_node npx vitest --dir test "$@" 
 ask-us-check()   ( cd "$ASK_US_ROOT" && _ask_us_node node scripts/heavy.mts npm run --silent check )
 # To try, or to have tested from outside: in memory, with a stand-in app. What it prints is all a tester needs.
 ask-us-dev()     ( cd "$ASK_US_ROOT" && _ask_us_node node scripts/dev.mts )
+# ask-us's own app, on this computer: read its docs and tell its makers what is missing, from an agent. Kept in data/.
+ask-us-app()     ( cd "$ASK_US_ROOT" && _ask_us_node node app/start.ts "$@" )
 ask-us-todo()    ( cd "$ASK_US_ROOT" && _ask_us_node node scripts/todo.mts "$@" )
 
 # ── agent skills ───────────────────────────────────────────────────────────────────────────────────────────
@@ -43,6 +45,7 @@ ask-us commands (source commands.sh to get them):
             ask-us-check            lint, typecheck and tests, before pushing (the pre-push hook runs it)
             ask-us-dev              ask-us and a stand-in app on localhost:3000 and 3001 (PORT for others), in memory;
                                     what it prints is all a tester needs
+            ask-us-app              ask-us's own app, on this computer: its docs, and telling its makers what's missing
             ask-us-todo             work items by status   (done: finished ones, owner: what waits on the owner)
 
   skills    ask-us-skills           list                   ask-us-skills-install   restore from skills-lock.json
