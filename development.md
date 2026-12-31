@@ -26,6 +26,7 @@ src/openapi.ts        the API described, for whoever has only that
 src/server.ts         that API on a port
 src/client.ts         the app's side, for its own code
 src/proxy.ts          the app's side, on a path of its own
+src/mcp.ts            the two tools for a person's agent, and an MCP server with only those
 src/reach.ts, body.ts what those share: calling ask-us, and reading a body
 src/cli.ts, add.ts    the ask-us command
 src/migrate.ts        brings the tables up to date, from the SQL files in src/migrations/
@@ -41,7 +42,7 @@ scripts/*.mts         copied from aljorhythm/devtools' shared/ as they are: neve
 
 ## Trying it
 
-`ask-us-dev` runs ask-us on localhost:3000 on a Postgres in memory, and a stand-in app in front of it on 3001, with two agents
+`ask-us-dev` runs ask-us on localhost:3000 on a Postgres in memory, and a stand-in app in front of it on 3001, over HTTP and MCP, with two agents
 and two humans on support. Its check holds an answer that names a day, a time or a price. Everything goes when it stops.
 
 **To have it tested from outside,** give the tester what it prints and nothing else: the addresses, a way in as anyone using

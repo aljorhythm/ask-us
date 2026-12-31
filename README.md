@@ -43,6 +43,7 @@ flowchart LR
 **For whoever builds it:** One route to add, and it doesn't tangle with your app.
 
 - **Your app proxies to it,** from a path on its own host, and only has to say who is signed in.
+- **Ready for agents.** One line adds two tools to the MCP server you have, or one route gives you a server with only those.
 - **Loosely coupled.** A service of its own, behind an HTTP API any stack can call. If it's down, your app carries on.
 - **Small to run.** One service and one Postgres database, self-hosted and open source.
 - **A log that is only added to.** Who said what, as they were then: nothing to keep in step, and ready to query.
@@ -51,7 +52,7 @@ flowchart LR
 
 **Status:** the first loop works, over HTTP: an app sends what someone said, support finds it and answers, and the answer
 comes back. An answer from an agent goes through the app's own check, and needs a human's approval if it doesn't pass. An app adds the
-proxy or the client. There is no package to install yet; [development.md](development.md#trying-it) says how to try it.
+proxy, the client or the two tools for agents. There is no package to install yet; [development.md](development.md#trying-it) says how to try it.
 
 - [product.md](product.md): what it's like, what agents and people can count on, and the first version.
 - [docs/design.md](docs/design.md): how it works.

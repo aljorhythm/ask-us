@@ -3,6 +3,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { add } from "../src/add.ts";
 import { migrate } from "../src/migrate.ts";
+import { askUsMcp } from "../src/mcp.ts";
 import { askUsProxy } from "../src/proxy.ts";
 import { listen, serve } from "../src/server.ts";
 import { pgliteSql } from "../test/pglite.ts";
@@ -28,7 +29,9 @@ const signedIn = (request: Request) => {
   const [name = "", given] = Buffer.from(request.headers.get("authorization")?.replace(/^Basic /, "") ?? "", "base64").toString("utf8").split(":");
   return given === password ? { id: name, name } : undefined;
 };
-const app = await listen(askUsProxy({ url: `http://localhost:${String(ask.port)}`, key, reporter: signedIn }), first && first + 1);
+const copy = { url: `http://localhost:${String(ask.port)}`, key, reporter: signedIn };
+const [proxy, mcp] = [askUsProxy(copy), askUsMcp(copy)];
+const app = await listen((request) => (new URL(request.url).pathname === "/mcp" ? mcp(request) : proxy(request)), first && first + 1);
 
 const at = { ask: `http://localhost:${String(ask.port)}`, app: `http://localhost:${String(app.port)}/ask-us` };
 console.log(`# ask-us, to test
@@ -43,6 +46,8 @@ Sign in as anyone: a username you make up, and the password ${password}. A new u
 
     curl -u mina:${password} ${at.app}/threads -d '{"id":"'$(uuidgen)'","text":"My chart is empty."}'
     curl -u mina:${password} '${at.app}/threads?news=true'
+
+An agent can use MCP instead: http://localhost:${String(app.port)}/mcp, with the same sign-in.
 
 ## As support
 
