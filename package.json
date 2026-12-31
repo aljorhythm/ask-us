@@ -21,6 +21,10 @@
     "./server": {
       "types": "./dist/server.d.ts",
       "default": "./dist/server.js"
+    },
+    "./dev": {
+      "types": "./dist/dev.d.ts",
+      "default": "./dist/dev.js"
     }
   },
   "bin": {
@@ -56,5 +60,13 @@
     "@modelcontextprotocol/server": "^2.6.0",
     "pg": "^8.23.1",
     "zod": "^4.6.7"
+  },
+  "peerDependencies": {
+    "@electric-sql/pglite": "^0.6.0"
+  },
+  "peerDependenciesMeta": {
+    "@electric-sql/pglite": {
+      "optional": true
+    }
   }
 }
