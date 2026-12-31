@@ -24,7 +24,7 @@ feedbackTools({ registerTool: (name: string) => added.push(name) }, { feedback, 
 const sent = await feedback.for({ id: "u2" }).send({ text: "Hello." });
 // @ts-expect-error a key is needed: this fails if the types got lost on the way
 export const noKey = () => askUs({ url: "http://localhost:1" });
-console.log(added.join(), sent.ok, typeof askUsMcp(copy), typeof askUsProxy(copy), typeof devAskUs, typeof createAskUs({ database: "postgres://localhost/none" }).listen);
+console.log(added.join(), sent.ok, typeof askUsMcp(copy), typeof askUsProxy(copy), typeof devAskUs, typeof askUs(createAskUs({ database: "postgres://localhost/none" })).for);
 `;
 
 beforeAll(() => {

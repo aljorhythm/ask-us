@@ -1,14 +1,42 @@
 import { createServer, type IncomingMessage } from "node:http";
 import { Readable } from "node:stream";
 import pg from "pg";
-import { handler, type Options } from "./http.ts";
+import { handler, theApp, type Options } from "./http.ts";
 import { migrate } from "./migrate.ts";
 import { poolSql, type Sql } from "./sql.ts";
 
-/** A copy of ask-us, on its own Postgres database. */
+/**
+ * ask-us, on a Postgres database: the app's own will do, since its tables are in a schema of theirs, `ask_us`. Inside the app, give
+ * it to `askUs`, `askUsProxy` or `askUsMcp` in place of an address and a key. `listen` runs it as a server of its own instead.
+ */
 export function createAskUs({ database, ...options }: { database: string } & Options) {
-  const sql = poolSql(new pg.Pool({ connectionString: database }));
-  return { listen: (port: number) => serve(sql, port, options) };
+  return askUsOn(poolSql(new pg.Pool({ connectionString: database })), options);
+}
+
+export function askUsOn(sql: Sql, options: Options = {}) {
+  const asApp = handler(sql, options, theApp);
+  const withCredentials = handler(sql, options);
+  let tables: Promise<void> | undefined;
+  /** The tables are brought up to date before the first request. If that fails the app carries on, and the next request tries again. */
+  const once = (handle: (request: Request) => Promise<Response>) => async (request: Request) => {
+    tables ??= migrate(sql);
+    try {
+      await tables;
+    } catch (error) {
+      tables = undefined;
+      console.error("ask-us: its tables couldn't be brought up to date:", error instanceof Error ? error.message : "failed");
+      throw error;
+    }
+    return handle(request);
+  };
+  return {
+    /** For the app's own code only: it's trusted to say who the reporter is. Never put it on an address. */
+    inside: once(asApp),
+    /** The whole API, for whoever has credentials: what support uses. The app may serve it on an address. */
+    handle: once(withCredentials),
+    listen: (port: number) => serve(sql, port, options),
+    close: () => sql.close(),
+  };
 }
 
 type Running = { port: number; close: () => Promise<void> };

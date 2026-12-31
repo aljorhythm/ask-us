@@ -10,7 +10,7 @@ type Config = { title: string; description: string; inputSchema: z.ZodObject; an
 export type ToolServer = { registerTool(name: string, config: Config, call: (input: unknown) => Promise<Answer>): unknown };
 
 export type ToolOptions = {
-  /** The app's client: `askUs({ url, key })`. */
+  /** The app's client: `askUs({ url, key })`, or `askUs(createAskUs({ database }))`. */
   feedback: ReturnType<typeof askUs>;
   /** Who is signed in on this connection. A server that several people share would mix them up: make one for each. */
   reporter: Reporter;
@@ -96,8 +96,8 @@ export type McpOptions = Copy & {
 };
 
 /** A whole MCP server with only the two tools, for an app that has none. A web-standard handler, as the proxy is: a Request in, a Response out. */
-export function askUsMcp({ url, key, reporter, name = "Tell the makers" }: McpOptions): (request: Request) => Promise<Response> {
-  const feedback = askUs({ url, key });
+export function askUsMcp({ reporter, name = "Tell the makers", ...copy }: McpOptions): (request: Request) => Promise<Response> {
+  const feedback = askUs(copy);
   return async (request) => {
     const who = await reporter(request);
     if (!who?.id) return Response.json({ error: { code: "unknown_caller", message: "Sign in to the app, or check the sign-in you sent." } }, { status: 401 });

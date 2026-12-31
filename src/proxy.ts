@@ -12,7 +12,7 @@ const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const refuse = (status: number, code: string, message: string) => Response.json({ error: { code, message } }, { status });
 
 /** Passes a reporter's calls on to ask-us, from a path of the app's own. A web-standard handler: a Request in, a Response out. */
-export function askUsProxy({ url, key, reporter }: ProxyOptions): (request: Request) => Promise<Response> {
+export function askUsProxy({ reporter, ...copy }: ProxyOptions): (request: Request) => Promise<Response> {
   return async (request) => {
     const at = new URL(request.url);
     const [path, id, log] = /\/threads(?:\/([^/]+)(\/log)?)?$/.exec(at.pathname) ?? [];
@@ -26,7 +26,7 @@ export function askUsProxy({ url, key, reporter }: ProxyOptions): (request: Requ
     const body = request.method === "POST" ? await readBody(request) : "";
     if (body === undefined) return refuse(413, "too_long", tooLarge);
     try {
-      const response = await reach({ url, key }, who, request.method, path + at.search, request.method === "POST" ? body : undefined);
+      const response = await reach(copy, who, request.method, path + at.search, request.method === "POST" ? body : undefined);
       return new Response(await response.text(), { status: response.status, headers: { "content-type": "application/json", "cache-control": "private, no-store" } });
     } catch {
       return refuse(502, "unreachable", "The makers can't be reached. Try again in a while.");
