@@ -16,11 +16,16 @@ const failed = (failure: Failure) => answer(failure.status, { error: { code: fai
 /** `check` decides which answers from an agent need a human. Without it, they all do. */
 export type Options = { check?: Check };
 
-/** The whole API: a web-standard Request in, a Response out. */
-export function handler(sql: Sql, options: Options = {}): (request: Request) => Promise<Response> {
+type Who = (request: Request) => Promise<Caller | undefined>;
+
+/** The app itself, when ask-us runs inside it: nothing else can call it there, so it needs no key. */
+export const theApp: Who = () => Promise.resolve({ id: "app", type: "app", name: "app", shows: [] });
+
+/** The whole API: a web-standard Request in, a Response out. `who` is calling is by their credentials, unless told otherwise. */
+export function handler(sql: Sql, options: Options = {}, who: Who = (request) => authorise(sql, request.headers.get("authorization"))): (request: Request) => Promise<Response> {
   return async (request) => {
     try {
-      return await route(sql, request, options);
+      return await route(sql, request, options, who);
     } catch (error) {
       if (error instanceof Failure) return failed(error);
       // Its name and where, and not its message: that can hold what someone wrote.
@@ -30,7 +35,7 @@ export function handler(sql: Sql, options: Options = {}): (request: Request) => 
   };
 }
 
-async function route(sql: Sql, request: Request, { check }: Options): Promise<Response> {
+async function route(sql: Sql, request: Request, { check }: Options, who: Who): Promise<Response> {
   const url = new URL(request.url);
   const at = `${request.method} ${url.pathname}`;
   if (at === "GET /health") {
@@ -41,7 +46,7 @@ async function route(sql: Sql, request: Request, { check }: Options): Promise<Re
   if (at === "GET /") return supportGuide();
   if (at === "GET /openapi.json") return answer(200, description);
 
-  const caller = await authorise(sql, request.headers.get("authorization"));
+  const caller = await who(request);
   if (!caller) throw new Failure("unknown_caller", "These credentials aren't known. Send a key, or a username and password.");
   const someone = identity(caller, request.headers.get("ask-us-reporter"));
 

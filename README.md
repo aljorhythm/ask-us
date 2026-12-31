@@ -40,19 +40,20 @@ flowchart LR
 - **No support team needed.** An agent can look into it with your code at hand and write the answer. You step in where it matters.
 - **No tickets to close.** Each conversation knows who it's waiting on, so what's waiting on you is one list.
 
-**For whoever builds it:** One route to add, and it doesn't tangle with your app.
+**For whoever builds it:** A few lines to add, and it doesn't tangle with your app.
 
-- **Your app proxies to it,** from a path on its own host, and only has to say who is signed in.
+- **Through what your app already has:** its MCP server, its API, or both. Your app only has to say who is signed in.
 - **Ready for agents.** One line adds two tools to the MCP server you have, or one route gives you a server with only those.
-- **Loosely coupled.** A service of its own, behind an HTTP API any stack can call. If it's down, your app carries on.
-- **Small to run.** One service and one Postgres database, self-hosted and open source.
+- **Nothing more to run.** On Node it lives in your app's server, on your app's Postgres, in a schema of its own. For any other stack
+  it's a service with an HTTP API.
+- **Loosely coupled.** If it's down, your app carries on. Self-hosted and open source.
 - **A log that is only added to.** Who said what, as they were then: nothing to keep in step, and ready to query.
 
 [How it differs from what else there is](product.md#what-makes-it-different).
 
 **Status:** the first loop works, over HTTP: an app sends what someone said, support finds it and answers, and the answer
-comes back. An answer from an agent goes through the app's own check, and needs a human's approval if it doesn't pass. An app adds the
-proxy, the client or the two tools for agents. It isn't on npm
+comes back. An answer from an agent goes through the app's own check, and needs a human's approval if it doesn't pass. An app runs it
+inside its own server or beside it, and adds the proxy, the client or the two tools for agents. It isn't on npm
 yet; [development.md](development.md#using-it-in-an-app) says how to try it, and how to add it to an app before then.
 
 - [product.md](product.md): what it's like, what agents and people can count on, and the first version.

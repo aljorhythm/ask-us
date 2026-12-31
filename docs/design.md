@@ -139,18 +139,39 @@ sequenceDiagram
 
 ## Loosely coupled
 
-ask-us and an app know nothing of each other beyond the HTTP API.
+ask-us and an app know nothing of each other beyond the API, also when ask-us [runs inside the app](#inside-the-app).
 
 - **ask-us needs nothing back from the app.** It never calls the app.
 - **ask-us knows nothing about the app.** The reporter and the references are text it keeps and hands back.
-- **Nothing is shared:** no database and no sign-in. The package below is a convenience over the HTTP API, which any
-  language can call without it.
+- **No tables and no sign-in are shared.** The two can be in one database, and neither reads the other's part. The package below is a
+  convenience over the HTTP API, which any language can call without it.
 - **Either can change, move or stop without the other.** An app takes ask-us out by no longer calling it.
 
 ## Adding it to an app
 
-ask-us is a service of its own, run beside the app. **The encouraged way to add it is for the app to proxy it:** one path
-on the app's own host, passed on to ask-us.
+People and their agents reach ask-us through what the app already has: its MCP server, its API, or both. Behind that, ask-us runs in one
+of two ways, and everything below takes either.
+
+### Inside the app
+
+An app on Node needs no other service. ask-us runs in the app's own server, on the app's own Postgres database:
+
+    import { askUs } from "ask-us";
+    import { createAskUs } from "ask-us/server";
+
+    const makers = createAskUs({ database: process.env.DATABASE_URL });
+    const feedback = askUs(makers);                     // in place of an address and a key
+
+- **Its tables are in a schema of their own,** `ask_us`, made at the first request. It needs to be allowed to create that.
+- **There is no key and no address.** Only the app's code can call `makers.inside`, and it's trusted to say who the reporter is.
+- **`makers.handle(request)` is the whole API,** for support, who need their credentials here too. The app may serve it on a path.
+- **If the database is down, the app carries on.** Nothing is thrown, and the next request tries again.
+- **It has its own few connections** to the database, opened when used. `makers.close()` ends them when the app stops.
+
+### A service of its own
+
+For an app in another language, or when it should be kept apart. The app proxies to it: one path on the app's own host, passed on to
+ask-us.
 
     npm install ask-us
 
@@ -256,8 +277,8 @@ What the agent sees:
 
 ## Running it
 
-Self-hosted, and each app runs its own copy, beside the app. There is no hosted ask-us, and nothing is sent anywhere
-else. A copy is a few lines that import ask-us and configure it:
+Self-hosted, and each app runs its own copy, [inside the app](#inside-the-app) or beside it. There is no hosted ask-us, and nothing is
+sent anywhere else. Beside the app, a copy is a few lines that import ask-us and configure it:
 
     import { createAskUs } from "ask-us/server";
 
@@ -272,7 +293,7 @@ With nothing to configure, the container image is those lines, ready to run.
     ask-us add human sam --shows support,reporter       asks for a password; may answer the reporter
     ask-us set helper --shows support,reporter          later, when it's trusted to
 
-- **A Postgres database of its own.** It can be on the server the app already uses. Only Postgres: there is no storage
+- **A Postgres database:** the app's own, or one apart. Only Postgres: there is no storage
   to swap.
 - **One copy knows one app,** so there are no apps to register or to keep apart.
 - **`/health`** says it and its database are up, and that the tables are the version it expects.

@@ -77,11 +77,18 @@ ask-us           askUs             the app's client
 ask-us/proxy     askUsProxy        a route that passes a person's calls on
 ask-us/mcp       feedbackTools     the two tools, for the MCP server the app has
                  askUsMcp          an MCP server with only those, for an app that has none
-ask-us/server    createAskUs       ask-us itself, to run beside the app
+ask-us/server    createAskUs       ask-us itself, inside the app or beside it
 ask-us/dev       devAskUs          an ask-us in memory, to try it in the app: with made-up data only
 ```
 
-To try the whole loop in the app before running ask-us beside it, with [PGlite](https://pglite.dev) installed:
+To run it inside the app, on the app's own database:
+
+```ts
+const makers = createAskUs({ database: process.env.DATABASE_URL });
+const feedback = askUs(makers);                   // askUsProxy and askUsMcp take { ...makers, reporter } too
+```
+
+To try the whole loop in the app before that, with [PGlite](https://pglite.dev) installed:
 
 ```ts
 const dev = await devAskUs(new PGlite(), { at: "/ask-us-support" });

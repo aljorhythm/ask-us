@@ -10,9 +10,14 @@ export const realPostgres = process.env.TEST_DATABASE_URL;
 
 /** A migrated database with nothing in it. */
 export async function testDb(): Promise<Sql> {
-  const sql = realPostgres ? await ownDatabase(realPostgres) : pgliteSql(new PGlite());
+  const sql = await emptyDb();
   await migrate(sql);
   return sql;
+}
+
+/** A database with no tables. */
+export async function emptyDb(): Promise<Sql> {
+  return realPostgres ? await ownDatabase(realPostgres) : pgliteSql(new PGlite());
 }
 
 async function ownDatabase(server: string): Promise<Sql> {

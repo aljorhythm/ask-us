@@ -2,10 +2,9 @@ import { randomBytes } from "node:crypto";
 import type { PGlite } from "@electric-sql/pglite";
 import { addHuman, addKey, support } from "./callers.ts";
 import type { Check } from "./check.ts";
-import { handler } from "./http.ts";
 import { migrate } from "./migrate.ts";
 import { pgliteSql } from "./pglite.ts";
-import { listen } from "./server.ts";
+import { askUsOn } from "./server.ts";
 
 const period = String.raw`(?:mon|tues|wednes|thurs|fri|satur|sun)day|january|february|march|april|may|june|july|august|september|october|november|december|spring|summer|autumn|winter`;
 const promise = new RegExp(
@@ -38,15 +37,12 @@ export async function devAskUs(db: PGlite, { at, check = noPromises }: DevOption
   await migrate(sql);
   const shows = [...support, { type: "reporter" as const }];
   const password = randomBytes(9).toString("base64url");
-  const key = await addKey(sql, { type: "app", name: "app" });
   const helper = await addKey(sql, { type: "agent support", name: "helper", shows });
   await addHuman(sql, { name: "sam", password, shows });
-  const handle = handler(sql, { check });
-  const running = await listen(handle, 0);
+  const { inside, handle, close } = askUsOn(sql, { check });
   return {
-    /** For the app's side: `askUs({ url, key })`. */
-    url: `http://localhost:${String(running.port)}`,
-    key,
+    /** For the app's side: `askUs(dev)`. */
+    inside,
     /** Support's side, for the app to serve at `at`. That address itself says who is on support and how to sign in. */
     support(request: Request): Promise<Response> {
       const { protocol, host, pathname, search } = new URL(request.url);
@@ -55,10 +51,7 @@ export async function devAskUs(db: PGlite, { at, check = noPromises }: DevOption
       if (path === "" || path === "/") return Promise.resolve(new Response(handout(origin + at, helper, password), { headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } }));
       return handle(new Request(origin + (path === "/guide" ? "/" : path) + search, request));
     },
-    close: async () => {
-      await running.close();
-      await sql.close();
-    },
+    close,
   };
 }
 
