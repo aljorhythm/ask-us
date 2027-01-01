@@ -36,6 +36,8 @@ src/sql.ts            the few things ask-us needs of a database
 test/                 the tests
 docs/design.md        how it works: the model, the API, storage
 docs/examples/        whole conversations, written by test/examples.test.ts
+app/                  ask-us's own app: app.ts is what it serves, sign-in.ts OAuth for agents, hosted.ts and start.ts run it
+.railway/, Dockerfile where it's hosted: docs/deploy.md
 docs/adr/             decisions, and why
 todo/                 one file for each work item
 skills/ask-us-tdd     how to test here
@@ -56,7 +58,7 @@ ask-us-dev | tee /tmp/ask-us-to-test.md
 ```
 
 `ask-us-app` runs [ask-us's own app](app/app.ts) on this computer, with ask-us inside it: an MCP server with these docs, where you tell ask-us's
-makers what is missing, and answer as one of them. What is said is kept in `data/`, which isn't committed.
+makers what is missing, and answer as one of them. What is said is kept in `data/`, which isn't committed. [Hosted](docs/deploy.md), it signs people in with GitHub.
 
 On a database of your own:
 

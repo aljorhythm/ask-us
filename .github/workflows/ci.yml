@@ -66,3 +66,50 @@ jobs:
         env:
           TEST_DATABASE_URL: postgres://postgres:tests@localhost:5432/postgres
         run: npm run check
+
+  # Every merge to main that changes what ask-us's own app serves goes to production. docs/deploy.md says how, and how to roll back.
+  deploy:
+    name: Deploy to production
+    needs: check
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    environment: production # only main can use its secrets
+    steps:
+      # The whole history: what changed is compared with the commit production runs.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+
+      # Documentation and agent tooling aren't deployed, except the pages that the app serves to agents.
+      - name: Anything to deploy?
+        id: served
+        shell: bash # fails if the script does
+        env:
+          HEALTH: https://web-production-577a64f3.up.railway.app/health
+        run: |
+          node scripts/change-scope.mts --since-live "$HEALTH" | tee "$RUNNER_TEMP/scope"
+          if grep -qx 'deploy=true' "$RUNNER_TEMP/scope" || grep -qxE 'README\.md|product\.md|docs/(adding-it|design)\.md' "$RUNNER_TEMP/scope"; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Secrets from Doppler (ask-us, prd), into the job's environment
+        if: steps.served.outputs.yes
+        uses: dopplerhq/secrets-fetch-action@b2b4eeeab4991d60546bcba16f46a189eda9e764 # v2.0.1
+        with:
+          doppler-token: ${{ secrets.DOPPLER_TOKEN }}
+          inject-env-vars: true
+
+      - name: Deploy, and wait until production runs this commit
+        if: steps.served.outputs.yes
+        run: |
+          for name in GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET RAILWAY_TOKEN; do
+            if [ -z "${!name:-}" ]; then echo "::warning::Not deployed: $name isn't in Doppler yet. See docs/deploy.md."; exit 0; fi
+          done
+          npm install --global @railway/cli@5.91.2
+          scripts/deploy.sh production

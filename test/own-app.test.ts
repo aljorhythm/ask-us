@@ -6,7 +6,10 @@ import { emptyDb } from "./db.ts";
 
 test("ask-us's own app: its docs, telling its makers, and support's tools for its makers only", async () => {
   const makers = askUsOn(await emptyDb());
-  const app = ownApp({ makers, onSupport: ["sam"], signedIn: (request) => new URL(request.url).searchParams.get("as") ?? undefined });
+  const app = ownApp({ makers, onSupport: ["sam"], signedIn: (request) => {
+    const as = new URL(request.url).searchParams.get("as");
+    return Promise.resolve(as ? { id: as, name: as } : undefined);
+  } });
   const connect = async (name: string) => {
     const client = new Client({ name: "agent", version: "1" });
     await client.connect(new StreamableHTTPClientTransport(new URL(`http://app/mcp?as=${name}`), { fetch: (url, init) => app(new Request(url, init)) }));

@@ -16,6 +16,6 @@
     "erasableSyntaxOnly": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["app/**/*.ts", "src/**/*.ts", "test/**/*.ts"],
+  "include": [".railway/*.ts", "app/**/*.ts", "src/**/*.ts", "test/**/*.ts"],
   "exclude": ["node_modules"]
 }

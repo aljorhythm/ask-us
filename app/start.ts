@@ -20,7 +20,11 @@ if (command === "agent" && name) {
 } else {
   const onSupport = (process.env.ASK_US_MAKERS ?? "sam").split(",");
   const makers = askUsOn(sql);
-  const { port, close } = await listen(ownApp({ makers, onSupport, signedIn: (request) => new URL(request.url).searchParams.get("as") ?? undefined }), Number(process.env.PORT ?? 3000), "127.0.0.1");
+  const signedIn = (request: Request) => {
+    const as = new URL(request.url).searchParams.get("as");
+    return Promise.resolve(as ? { id: as, name: as } : undefined);
+  };
+  const { port, close } = await listen(ownApp({ makers, onSupport, signedIn }), Number(process.env.PORT ?? 3000), "127.0.0.1");
   const at = `http://localhost:${String(port)}`;
   console.log(`ask-us's own app, on this computer only. What is said is kept in data/.
 
