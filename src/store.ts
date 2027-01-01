@@ -263,7 +263,7 @@ function hasRead(writer: Actor, log: Entry[], entry: NewEntry): void {
 const heldNow = (log: Entry[]) => log.slice(log.findLastIndex((e) => e.actor.type === "human support") + 1).filter((e) => e.gate?.passed === false);
 const waitsForHuman = (log: Entry[]) => heldNow(log).length > 0;
 
-const OnSupport = z.object({ id: z.string(), type: z.enum(["agent support", "human support"]), name: z.string(), shows: z.array(Matcher), reaches: z.enum(["all", "tagged"]) });
+const OnSupport = z.object({ id: z.uuid(), type: z.enum(["agent support", "human support"]), name: z.string(), shows: z.array(Matcher), reaches: z.enum(["all", "tagged"]) });
 const onSupport = async (sql: Query) => z.array(OnSupport).parse(await sql.query("SELECT id, type, name, shows, reaches FROM ask_us.callers WHERE type <> 'app' ORDER BY name"));
 
 /** Who is on support, to tag by name. */
