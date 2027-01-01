@@ -2,7 +2,7 @@
 import { randomUUID } from "node:crypto";
 import { Client, InMemoryTransport } from "@modelcontextprotocol/client";
 import { McpServer } from "@modelcontextprotocol/server";
-import { afterAll, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterAll, beforeAll, beforeEach, expect, test } from "vitest";
 import { z } from "zod";
 import { addKey, support } from "../src/callers.ts";
 import { askUs } from "../src/client.ts";
@@ -38,7 +38,7 @@ async function connect(as: Parameters<typeof supportTools>[1]["as"]) {
   };
   return { client, call };
 }
-const sam = () => connect(makers.support({ name: "Sam", reaches: "all" }));
+const sam = () => connect(makers.support({ id: "1", name: "Sam", reaches: "all" }));
 const mina = () => askUs(makers).for({ id: user, name: "Mina" });
 const send = async (text: string) => {
   const sent = await mina().send({ text });
@@ -102,16 +102,14 @@ test("a note is for support only, and hands the thread on", async () => {
 });
 
 test("two of their first requests at once add them once, and an agent's name isn't theirs to take", async () => {
-  const bo = makers.support({ name: "Bo" });
+  const bo = makers.support({ id: "2", name: "Bo" });
   const [one, two] = await Promise.all([connect(bo), connect(bo)]);
   expect(await Promise.all([one.call("support_inbox"), two.call("support_inbox")])).toEqual(["Nothing waits for you.", "Nothing waits for you."]);
   expect(await sql.query("SELECT type FROM ask_us.callers WHERE name = 'Bo'")).toHaveLength(1);
   // No password lets them in another way.
   expect((await makers.handle(new Request("https://app.example/threads", { headers: { authorization: `Basic ${btoa("Bo:")}` } }))).status).toBe(401);
 
-  const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
-  expect(await (await connect(makers.support({ name: "helper" }))).call("support_inbox")).toBe("ERROR Something went wrong. Try again in a while.");
-  logged.mockRestore();
+  expect(await (await connect(makers.support({ id: "3", name: "helper" }))).call("support_inbox")).toContain("ERROR Someone else on support is called helper here");
 });
 
 test("what sends says so to the agent's app, which can ask the human each time", async () => {

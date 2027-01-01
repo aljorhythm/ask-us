@@ -108,11 +108,11 @@ test("the app says it for its own humans, each time, and someone new reaches wha
   const { thread } = await started();
   const makers = askUsOn(sql);
   const reads = async (as: Parameters<typeof makers.support>[0]) => (await makers.support(as).inside(new Request(`http://ask-us.test/threads/${thread}`))).status;
-  expect(await reads({ name: "Bo" })).toBe(404);
-  expect(await reads({ name: "Bo", reaches: "all" })).toBe(200);
-  expect(await reads({ name: "Bo" })).toBe(200); // left out: as it was
-  expect(await reads({ name: "Bo", reaches: "tagged" })).toBe(404);
-  expect(await reads({ name: "Cy", reaches: "all" })).toBe(200); // from their first request
+  expect(await reads({ id: "Bo", name: "Bo" })).toBe(404);
+  expect(await reads({ id: "Bo", name: "Bo", reaches: "all" })).toBe(200);
+  expect(await reads({ id: "Bo", name: "Bo" })).toBe(200); // left out: as it was
+  expect(await reads({ id: "Bo", name: "Bo", reaches: "tagged" })).toBe(404);
+  expect(await reads({ id: "Cy", name: "Cy", reaches: "all" })).toBe(200); // from their first request
 });
 
 test("whoever was on support before this came reaches all: nobody loses what they had", async () => {

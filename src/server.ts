@@ -34,10 +34,11 @@ export function askUsOn(sql: Sql, options: Options = {}) {
     /** For the app's own code only: it's trusted to say who the reporter is. Never put it on an address. */
     inside: once(asApp),
     /**
-     * One human on support, whom the app has signed in and knows to be on it: for `supportTools`. They reach every thread (`all`), or those
+     * One human on support, whom the app has signed in and knows to be on it: for `supportTools`. `id` is the app's own for them, which never
+     * changes, and `name` is how they're tagged and what the person who asked sees. They reach every thread (`all`), or those
      * they're tagged in by name (`tagged`, for someone new). For the app's own code only, as `inside` is.
      */
-    support: ({ name, reaches }: { name: string; reaches?: Reaches }) => ({ inside: once(handler(sql, options, () => humanOfTheApp(sql, name, reaches))) }),
+    support: (human: { id: string; name: string; reaches?: Reaches | undefined }) => ({ inside: once(handler(sql, options, () => humanOfTheApp(sql, human))) }),
     /** The whole API, for whoever has credentials: what support uses. The app may serve it on an address. */
     handle: once(withCredentials),
     listen: (port: number) => serve(sql, port, options),

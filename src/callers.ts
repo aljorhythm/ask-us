@@ -56,27 +56,44 @@ export function isMaster(masterKey: string, header: string | null): boolean {
   return scheme === "Bearer" && timingSafeEqual(Buffer.from(hashKey(value)), Buffer.from(hashKey(masterKey)));
 }
 
+const Said = z.string().refine((text) => text.trim() !== "" && !text.includes("\0") && text.isWellFormed(), "is blank, or has a character that can't be kept");
+/** What the app says of a human on support, whom it has signed in. */
+const Human = z.object({ id: Said, name: Said.refine((name) => !taken.includes(name), "means something else already"), reaches: Row.shape.reaches.optional() });
+type Human = z.infer<typeof Human>;
+
 /**
- * A human on support whose sign-in is the app's: added the first time, with no password that would let them in any other way. What they reach
- * is what the app says now. If it doesn't say, it's as it was, and someone new reaches what they're tagged in.
+ * A human on support whose sign-in is the app's, by the app's id for them: added the first time, with no password that would let them in any
+ * other way. Their name and what they reach are what the app says now. If it doesn't say what they reach, it's as it was, and someone new
+ * reaches what they're tagged in.
  */
-export async function humanOfTheApp(sql: Query, name: string, reaches?: Reaches): Promise<Caller> {
-  const theirs = () => find(sql, "type = 'human support' AND name = $1", name);
-  const known = await theirs();
-  if (known && (reaches === undefined || known.reaches === reaches)) return known;
-  if (known && reaches) {
-    await sql.query("UPDATE ask_us.callers SET reaches = $2 WHERE id = $1", [known.id, reaches]);
-    return { ...known, reaches };
-  }
-  try {
-    await add(sql, { type: "human support", name, shows: [...support, { type: "reporter" }], reaches: reaches ?? "tagged", secret: nobody });
-  } catch (error) {
-    // Two first requests at once: the other one added them.
-    const added = await theirs();
-    if (!added) throw error;
-    return added;
-  }
-  return humanOfTheApp(sql, name, reaches);
+export async function humanOfTheApp(sql: Query, said: unknown): Promise<Caller> {
+  const { data: human, error } = Human.safeParse(said);
+  if (error) throw new Failure("invalid", `The app has to say who on support this is. ${error.issues.map(({ path, message }) => `${path.join(".")}: ${message}`).join(". ")}`);
+  const known = (await find(sql, "app_id = $1", human.id)) ?? (await knownByName(sql, human)) ?? (await addHumanOfTheApp(sql, human));
+  if (known.name === human.name && (human.reaches === undefined || known.reaches === human.reaches)) return known;
+  // Someone else's name stays theirs.
+  const [now] = z.array(Row).parse(await sql.query(
+    "UPDATE ask_us.callers c SET reaches = $2, name = CASE WHEN EXISTS (SELECT 1 FROM ask_us.callers o WHERE o.name = $3) THEN c.name ELSE $3 END WHERE id = $1 RETURNING *",
+    [known.id, human.reaches ?? known.reaches, human.name],
+  ));
+  return now ? caller(now) : known;
+}
+
+/** Whoever the app's humans were before it gave their ids, when a name was all there was: theirs from now on. */
+async function knownByName(sql: Query, { id, name }: Human): Promise<Caller | undefined> {
+  const [known] = z.array(Row).parse(await sql.query("UPDATE ask_us.callers SET app_id = $1 WHERE type = 'human support' AND name = $2 AND app_id IS NULL AND secret = $3 RETURNING *", [id, name, nobody]));
+  return known && caller(known);
+}
+
+async function addHumanOfTheApp(sql: Query, { id, name, reaches = "tagged" }: Human): Promise<Caller> {
+  const [added] = z.array(Row).parse(await sql.query(
+    "INSERT INTO ask_us.callers (id, type, name, shows, reaches, secret, app_id) VALUES ($1, 'human support', $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING RETURNING *",
+    [randomUUID(), name, JSON.stringify([...support, { type: "reporter" }]), reaches, nobody, id],
+  ));
+  // Several first requests at once: another one added them.
+  const known = added ? caller(added) : await find(sql, "app_id = $1", id);
+  if (!known) throw new Failure("invalid", `Someone else on support is called ${name} here, so the app has to give this person another name.`);
+  return known;
 }
 
 async function add(sql: Query, row: Omit<z.infer<typeof Row>, "id">): Promise<void> {

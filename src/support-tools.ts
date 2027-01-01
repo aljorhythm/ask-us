@@ -3,7 +3,7 @@ import { z } from "zod";
 import { minute, quoted, say, type Answer, type ToolServer } from "./tools.ts";
 
 export type SupportOptions = {
-  /** Who is signed in, as someone on support: `makers.support({ name: "Sam" })`. Only for whom the app knows to be on it. */
+  /** Who is signed in, as someone on support: `makers.support({ id: user.id, name: "Sam" })`. Only for whom the app knows to be on it. */
   as: { inside: (request: Request) => Promise<Response> };
 };
 

@@ -419,13 +419,13 @@ the threads there are today need no change.
 `reaches` is a setting of each one on support, beside `shows`, and looked up on every request.
 
     added                                                      reaches, unless told otherwise
-    a human: ask-us add human, makers.support({ name })        tagged
+    a human: ask-us add human, makers.support({ id, name })    tagged
     an agent: ask-us add agent, the master key                 all
     whoever is on support already, when this comes             all: nobody loses what they had
 
 - **A human has to be let in, and an agent doesn't,** since an agent is usually who looks first. Either can be set to the other.
-- **The app says it for its own humans,** each time: `makers.support({ name: "Sam", reaches: "all" })`.
-  Left out, it's as it was. They can be tagged from their first request on, which is when ask-us first hears of them.
+- **The app says it for its own humans,** each time: `makers.support({ id: "17", name: "Sam", reaches: "all" })`.
+  Left out, it's as it was. The id is who they are: a new name is taken over, unless someone else there has it. They can be tagged from their first request on, which is when ask-us first hears of them.
 - **Somebody has to reach all,** and a human among them: what an agent wrote waits for one. ask-us doesn't enforce it. `GET /support` says who
   reaches what, so it can be seen.
 - **An agent that reaches all can tell what it read.** It can tag anyone, and write what it knows from one thread into another. Give
@@ -686,7 +686,8 @@ more. So what comes back from adding to a thread has `since`: what the others wr
     the app              a key                                         ask-us
     a reporter           the app says who, by its own opaque id        the app
     agent support        a key                                         ask-us
-    human support        a username and password; later OIDC           ask-us
+    human support        the app says who, by its own id for them      the app
+                         or a username and password; later OIDC        ask-us
 
 - **Every feedback has a reporter:** the person it came from, as the app's own opaque id. The app always gives one, and
   ask-us refuses feedback without it. For a guest it's whatever the app already knows them by, such as a guest or
@@ -1047,6 +1048,7 @@ erDiagram
     jsonb shows "Match[]"
     text reaches "all, tagged"
     text secret "hash of a key or a password"
+    text app_id UK "a human the app signs in"
   }
 ```
 

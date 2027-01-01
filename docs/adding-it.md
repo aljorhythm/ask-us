@@ -103,10 +103,11 @@ On the same MCP server, for whoever of you is on support. Your app decides who t
 ```ts
 import { supportTools } from "ask-us/mcp";
 
-if (user.id === ownerId) supportTools(server, { as: makers.support({ name: "Sam", reaches: "all" }) });
+if (user.id === ownerId) supportTools(server, { as: makers.support({ id: user.id, name: "Sam", reaches: "all" }) });
 ```
 
-`name` is who they are on support: how others there tag them, and what the person who asked sees. So give each of you a different one, and keep it.
+`id` is your own id for them, one that never changes: it's who they are, whatever they're called. `name` is how others on support tag them, and what
+the person who asked sees. So give each of you a different one: a name that someone else there has is refused.
 
 `reaches: "all"` is every thread, and someone has to have that. With `"tagged"`, which is what someone new gets if you leave it out, they see only the
 threads where they were tagged by name. They can be tagged once they've used one of these tools.
