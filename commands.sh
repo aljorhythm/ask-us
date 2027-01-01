@@ -27,6 +27,20 @@ ask-us-check()   ( cd "$ASK_US_ROOT" && _ask_us_node node scripts/heavy.mts npm 
 ask-us-dev()     ( cd "$ASK_US_ROOT" && _ask_us_node node scripts/dev.mts )
 # ask-us's own app, on this computer: read its docs and tell its makers what is missing, from an agent. Kept in data/.
 ask-us-app()     ( cd "$ASK_US_ROOT" && _ask_us_node node app/start.ts "$@" )
+
+# ── deploy ─────────────────────────────────────────────────────────────────────────────────────────────────
+ask-us-deploy()  ( "$ASK_US_ROOT/scripts/deploy.sh" "$@" ) # this commit to preview: production deploys from main, in CI
+ask-us-infra()   ( cd "$ASK_US_ROOT" && railway config "${1:-plan}" --environment "${2:-preview}" ) # plan or apply .railway/railway.ts
+# Every Doppler call: always this project, whatever the machine's defaults are.
+ask-us-doppler() { node "$ASK_US_ROOT/scripts/doppler.mts" --app ask-us --configs stg,prd "$@"; }
+ask-us-secrets-check() ( # which are set: names, never values
+  missing=0
+  for want in stg:PREVIEW_PASSWORD prd:GITHUB_CLIENT_ID prd:GITHUB_CLIENT_SECRET prd:RAILWAY_TOKEN; do
+    if ask-us-doppler "${want%%:*}" secrets --only-names --json 2>/dev/null | grep -q "\"${want#*:}\""; then echo "ok       $want"; else echo "missing  $want"; missing=1; fi
+  done
+  exit $missing
+)
+
 ask-us-todo()    ( cd "$ASK_US_ROOT" && _ask_us_node node scripts/todo.mts "$@" )
 
 # ── agent skills ───────────────────────────────────────────────────────────────────────────────────────────
@@ -47,6 +61,10 @@ ask-us commands (source commands.sh to get them):
                                     what it prints is all a tester needs
             ask-us-app              ask-us's own app, on this computer: its docs, and telling its makers what's missing
             ask-us-todo             work items by status   (done: finished ones, owner: what waits on the owner)
+
+  deploy    ask-us-deploy preview   this commit to the preview (docs/deploy.md; production deploys from main)
+            ask-us-infra plan|apply preview|production   what .railway/railway.ts would change, or do it
+            ask-us-secrets-check    which secrets are set, by name       ask-us-doppler stg|prd <args>   Doppler, for this project
 
   skills    ask-us-skills           list                   ask-us-skills-install   restore from skills-lock.json
             ask-us-skills-own       copy ours again after editing skills/

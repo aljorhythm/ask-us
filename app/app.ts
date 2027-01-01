@@ -6,6 +6,7 @@ import { z } from "zod";
 import { askUs } from "../src/client.ts";
 import { feedbackTools, supportTools, type ToolServer } from "../src/mcp.ts";
 import type { askUsOn } from "../src/server.ts";
+import type { Person } from "./sign-in.ts";
 
 const pages = { overview: "README.md", adding_it: "docs/adding-it.md", product: "product.md", design: "docs/design.md" };
 const Page = z.object({ page: z.enum(["overview", "adding_it", "product", "design"]) });
@@ -22,26 +23,42 @@ overview: what it is. adding_it: everything to write to add it to an app, and us
 
 export type AppOptions = {
   makers: ReturnType<typeof askUsOn>;
-  /** Who is signed in, by the username they have here. */
-  signedIn: (request: Request) => string | undefined;
-  /** The usernames of ask-us's own makers: they are on support. */
+  /** Who is signed in: an id that never changes, and what they're called. */
+  signedIn: (request: Request) => Promise<Person | undefined>;
+  /** The ids of ask-us's own makers: they are on support. */
   onSupport: string[];
+  /** What someone who isn't signed in is told. */
+  signInFirst?: () => Response;
+  /** The addresses that signing in has of its own. */
+  route?: (request: Request) => Promise<Response | undefined>;
+  /** Which commit this is, for /health. */
+  commit?: string;
 };
 
+const notSignedIn = () => new Response("Sign in first.\n", { status: 401 });
+
 /** Its MCP server at /mcp, and support's API at /support for agents with a key. */
-export function ownApp({ makers, signedIn, onSupport }: AppOptions): (request: Request) => Promise<Response> {
+export function ownApp({ makers, signedIn, onSupport, signInFirst = notSignedIn, route, commit = "unknown" }: AppOptions): (request: Request) => Promise<Response> {
   const feedback = askUs(makers);
   return async (request) => {
     const url = new URL(request.url);
+    if (url.pathname === "/health") {
+      const { status } = await makers.handle(new Request(new URL("/health", url)));
+      return Response.json({ ok: status === 200, commit }, { status });
+    }
+    // Humans here sign in to the app and have no password, so none is tried: each try costs memory, and anyone could make them.
+    if (/^\/support(\/|$)/.test(url.pathname) && /^basic/i.test(request.headers.get("authorization") ?? "")) return notSignedIn();
     if (/^\/support(\/|$)/.test(url.pathname)) return makers.handle(new Request(new URL((url.pathname.slice("/support".length) || "/") + url.search, url), request));
+    const signing = await route?.(request);
+    if (signing) return signing;
     if (url.pathname !== "/mcp") return new Response("ask-us's own app. Connect an agent to /mcp.\n", { status: url.pathname === "/" ? 200 : 404 });
-    const name = signedIn(request);
-    if (!name) return new Response("Sign in first.\n", { status: 401 });
+    const person = await signedIn(request);
+    if (!person) return signInFirst();
     return createMcpHandler(() => {
       const server = new McpServer({ name: "ask-us", version: "1.0.0" });
       docsTool(server);
-      feedbackTools(server, { feedback, reporter: { id: name, name } });
-      if (onSupport.includes(name)) supportTools(server, { as: makers.support({ name }) });
+      feedbackTools(server, { feedback, reporter: person });
+      if (onSupport.includes(person.id)) supportTools(server, { as: makers.support({ name: person.name }) });
       return server;
     }).fetch(request);
   };

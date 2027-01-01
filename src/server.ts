@@ -62,6 +62,11 @@ export async function listen(handle: (request: Request) => Promise<Response>, po
     void handle(request).then(async (response) => {
       outgoing.writeHead(response.status, Object.fromEntries(response.headers));
       outgoing.end(await response.text());
+    }).catch((error: unknown) => {
+      // One request that fails is never the end of the server.
+      console.error("ask-us: a request failed:", error instanceof Error ? error.name : "failed");
+      if (!outgoing.headersSent) outgoing.writeHead(500);
+      outgoing.end();
     });
   });
   await new Promise<void>((resolve, reject) => {
