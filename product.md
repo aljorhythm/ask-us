@@ -47,7 +47,7 @@ back.
 | --- | --- | --- | --- | --- |
 | A support desk | rarely | no, by email or its own site | no | rarely |
 | A feedback widget or voting board | no | rarely | partly | sometimes |
-| A hosted feedback tool for agents | yes | not that we found | yes | no |
+| A hosted feedback tool for agents | yes | not that we found | yes | rarely |
 | **ask-us** | **yes** | **yes** | **yes** | **yes** |
 
 ### For whoever runs the product
