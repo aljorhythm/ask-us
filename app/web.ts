@@ -34,6 +34,9 @@ export function file({ files }: Web, path: string): Response | undefined {
 const rules = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'";
 const page = ({ page }: Web) => new Response(page, { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": rules, "cache-control": "no-store", "referrer-policy": "same-origin", "x-content-type-options": "nosniff" } });
 
+/** Whether our own page sent this, if it could change something. A browser says itself where a request came from, and no page can change that. */
+export const fromOurPage = (request: Request, at: string) => request.method === "GET" || request.headers.get("origin") === at;
+
 export type Reader = {
   name: string;
   /** Them as someone on support: `makers.support(...)`. What they don't reach, they aren't sent. */
@@ -42,13 +45,15 @@ export type Reader = {
   signOut: boolean;
 };
 
-/** The page, or an answer to what it asks: who they are, and ask-us's own API for reading threads. */
-export async function inbox(url: URL, web: Web, { name, as, signOut }: Reader): Promise<Response> {
-  if (!isApi(url)) return page(web);
-  const path = url.pathname.slice("/app/api".length);
-  if (path === "/me") return Response.json({ name, signOut }, { headers: unkept });
-  if (!/^\/threads(\/[^/]+)?$/.test(path)) return refusal(404, "not_found", "There is no such call.");
-  const answer = await as.inside(new Request(`http://ask-us${path}${url.search}`));
+/** The page, or an answer to what it asks: who they are, and ask-us's own API for reading threads and writing in one, as them. */
+export async function inbox(request: Request, web: Web, { name, as, signOut }: Reader): Promise<Response> {
+  const url = new URL(request.url);
+  const reads = request.method === "GET";
+  if (reads && !isApi(url)) return page(web);
+  const path = isApi(url) ? url.pathname.slice("/app/api".length) : "";
+  if (reads && path === "/me") return Response.json({ name, signOut }, { headers: unkept });
+  if (!(reads ? /^\/threads(\/[^/]+)?$/ : /^\/threads\/[^/]+\/log$/).test(path)) return refusal(404, "not_found", "There is no such call.");
+  const answer = await as.inside(new Request(`http://ask-us${path}${url.search}`, request));
   return new Response(answer.body, { status: answer.status, headers: { "content-type": "application/json", ...unkept } });
 }
 

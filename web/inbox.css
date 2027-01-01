@@ -31,5 +31,14 @@ time { margin-left: auto; white-space: nowrap }
 .log .note { background: none; border-style: dashed }
 .log .held { border: 2px solid var(--accent) }
 pre { margin: .5rem 0; padding: .8rem; border: 1px solid var(--line); border-radius: .6rem; background: var(--page); white-space: pre-wrap; overflow-wrap: anywhere; font: .88rem/1.5 ui-monospace, monospace }
-section pre { user-select: all }
+.log .event { padding: 0 1.1rem; border: 0; background: none; display: flex; gap: .6rem; margin-left: 2rem; color: var(--soft); font-size: .9rem }
+.act { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .9rem; margin-top: .75rem }
+.act span { color: var(--soft); font-size: .85rem }
+.act .sorry { flex-basis: 100%; margin: 0 }
+.go { padding: .55rem 1.1rem; background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; overflow-wrap: anywhere }
+button:disabled { opacity: .55; cursor: default }
+.answer { margin-top: 2rem }
+.answer label { display: block; margin-bottom: .4rem; font-weight: 700; overflow-wrap: anywhere }
+.answer .sorry { margin: .75rem 0 }
+textarea { display: block; width: 100%; min-height: 7rem; max-height: 60vh; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: .8rem; background: var(--pane); color: inherit; font: inherit; resize: vertical; field-sizing: content }
 .sorry { margin: 1.5rem 0; padding: .85rem 1.1rem; border: 1px solid var(--accent); border-radius: 1rem }

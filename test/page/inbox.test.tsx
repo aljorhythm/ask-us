@@ -3,6 +3,7 @@
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { z } from "zod";
 import { Inbox } from "../../web/inbox.tsx";
 
 const ids = { chart: "11111111-1111-4111-8111-111111111111", export: "22222222-2222-4222-8222-222222222222" };
@@ -20,6 +21,11 @@ const listed = [{ ...chart, messages: 3, first: asked, last: held }];
 
 /** What each address answers, and who asked. A test changes it as the app would. */
 let answers: Record<string, { status?: number; body: object }>;
+/** What the page sent, and what it's told. Nothing is a connection that dropped. */
+const Sent = z.object({ id: z.uuid(), after: z.string(), text: z.string().optional(), approve: z.string().optional(), view: z.array(z.object({ type: z.string() })).optional() });
+let sent: (z.infer<typeof Sent> & { path: string })[];
+let onSent: (body: z.infer<typeof Sent>) => { status: number; body: object } | undefined;
+const adds = (...more: object[]) => { answers[`/app/api/threads/${ids.chart}`] = { body: { thread: { ...chart, needsApproval: [], waitingOn: [], log: [asked, note, held, ...more] } } }; };
 const refused = (status: number, message: string) => ({ status, body: { error: { code: "x", message } } });
 
 beforeEach(() => {
@@ -29,7 +35,15 @@ beforeEach(() => {
     "/app/api/threads?sortBy=latestLastLog": { body: { threads: [...listed, { ...exported, last: exported.first }], more: false } },
     [`/app/api/threads/${ids.chart}`]: { body: { thread: { ...chart, log: [asked, note, held] } } },
   };
-  vi.stubGlobal("fetch", (path: string) => {
+  sent = [];
+  onSent = () => ({ status: 201, body: { entry: { id: "x" } } });
+  vi.stubGlobal("fetch", (path: string, init?: { method: string; body: string }) => {
+    if (init) {
+      const body = Sent.parse(JSON.parse(init.body));
+      sent.push({ path, ...body });
+      const answer = onSent(body);
+      return answer ? Promise.resolve(Response.json(answer.body, { status: answer.status })) : Promise.reject(new TypeError("the connection dropped"));
+    }
     const { status = 200, body } = answers[path] ?? refused(404, "There is no such thread.");
     return Promise.resolve(Response.json(body, { status }));
   });
@@ -119,4 +133,135 @@ test("a thread that isn't there, and an address that isn't one", async () => {
     expect((await screen.findByRole("alert")).textContent).toContain("There is nothing at this address.");
     cleanup();
   }
+});
+
+// ── answering and approving ──────────────────────────────────────────────────────────────────────────────────────────
+
+const sam = { type: "human support", name: "sam", identity: { provider: "app", id: "s" } };
+const everyone = [{ type: "reporter" }, { type: "agent support" }, { type: "human support" }];
+const box = () => screen.findByLabelText<HTMLTextAreaElement>(/Answer mina/);
+const press = (name: string) => screen.getByRole("button", { name });
+
+test("they write an answer, and it goes to the person, after the last thing they read", async () => {
+  const user = userEvent.setup();
+  open(`/app/threads/${ids.chart}`);
+  expect((await box()).value).toBe("");
+  expect(press("Send to mina").hasAttribute("disabled")).toBe(true);
+  await user.type(await box(), "It's fixed.");
+  onSent = ({ id, text }) => { adds(entry(sam, text ?? "", { id })); return { status: 201, body: { entry: { id } } }; };
+  await user.click(press("Send to mina"));
+  expect((await screen.findByText("It's fixed.", { selector: ".log *" })).className).toBe("text");
+  expect(sent).toMatchObject([{ path: `/app/api/threads/${ids.chart}/log`, after: held.id, text: "It's fixed.", view: everyone }]);
+  await waitFor(async () => { expect((await box()).value).toBe(""); });
+
+  await user.type(await box(), "Anything else?");
+  await user.click(press("Send to mina"));
+  await waitFor(() => { expect(sent).toHaveLength(2); });
+  expect(sent[1]?.id).not.toBe(sent[0]?.id); // another message, so another id
+});
+
+test("they let an answer go out as it is", async () => {
+  const user = userEvent.setup();
+  open(`/app/threads/${ids.chart}`);
+  await user.click(await screen.findByRole("button", { name: "Approve and send to mina" }));
+  expect(sent).toMatchObject([{ path: `/app/api/threads/${ids.chart}/log`, after: held.id, approve: held.id }]);
+});
+
+test("when the connection drops what they wrote stays, and sending it again is the same message", async () => {
+  const user = userEvent.setup();
+  open(`/app/threads/${ids.chart}`);
+  await user.type(await box(), "It's fixed.");
+  onSent = () => undefined;
+  await user.click(press("Send to mina"));
+  expect((await screen.findByRole("alert")).textContent).toContain("Press it again: it's never sent twice.");
+  expect((await box()).value).toBe("It's fixed.");
+  onSent = () => ({ status: 201, body: { entry: { id: "x" } } });
+  await user.click(press("Send to mina"));
+  await waitFor(async () => { expect((await box()).value).toBe(""); });
+  expect(sent).toHaveLength(2);
+  expect(sent[1]).toEqual(sent[0]);
+});
+
+test("when the connection drops after it arrived, the thread shows it, and nothing is left to send", async () => {
+  const user = userEvent.setup();
+  open(`/app/threads/${ids.chart}`);
+  await user.type(await box(), "It's fixed.");
+  onSent = ({ id }) => { adds(entry(sam, "It's fixed.", { id })); return undefined; };
+  await user.click(press("Send to mina"));
+  await screen.findByText("It's fixed.", { selector: ".log *" });
+  await waitFor(async () => { expect((await box()).value).toBe(""); });
+  expect(screen.queryByRole("alert")).toBeNull();
+});
+
+test("changed after a try that did arrive, it isn't sent as another one before they see that", async () => {
+  const user = userEvent.setup();
+  open(`/app/threads/${ids.chart}`);
+  await user.type(await box(), "It's fixed.");
+  onSent = () => undefined;
+  await user.click(press("Send to mina"));
+  await screen.findByRole("alert");
+  await user.type(await box(), " Sorry!");
+  onSent = ({ id }) => { adds(entry(sam, "It's fixed.", { id })); return { status: 409, body: { error: { code: "id_reused", message: "This id was used for something else. Make a new one." } } }; };
+  await user.click(press("Send to mina"));
+  await waitFor(() => { expect(screen.getByRole("alert").textContent).toContain("What you sent before did arrive"); });
+  expect(sent[1]?.id).toBe(sent[0]?.id);
+  expect((await box()).value).toBe("It's fixed. Sorry!");
+  await user.click(press("Send to mina"));
+  await waitFor(() => { expect(sent).toHaveLength(3); });
+  expect(sent[2]?.id).not.toBe(sent[0]?.id);
+});
+
+test("someone wrote while they did: they're shown that, and nothing they wrote is lost", async () => {
+  const user = userEvent.setup();
+  open(`/app/threads/${ids.chart}`);
+  await user.type(await box(), "It's fixed.");
+  const late = entry(mina, "Never mind, it works now.");
+  onSent = () => { adds(late); return { status: 409, body: { error: { code: "newer_entry", message: "Something was added since that entry." } } }; };
+  await user.click(press("Send to mina"));
+  await screen.findByText("Never mind, it works now.");
+  expect(screen.getByRole("alert").textContent).toContain("Not sent. Something was added meanwhile");
+  expect((await box()).value).toBe("It's fixed.");
+  await user.click(press("Send to mina"));
+  await waitFor(() => { expect(sent).toHaveLength(2); });
+  expect(sent[1]?.after).toBe(late.id);
+});
+
+test("what comes in while they write is pointed out before they send", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  const user = userEvent.setup({ advanceTimers: (ms) => vi.advanceTimersByTime(ms) });
+  open(`/app/threads/${ids.chart}`);
+  await user.type(await box(), "It's fixed.");
+  expect(screen.queryByText(/came in while you were writing/)).toBeNull();
+  adds(entry(mina, "Never mind, it works now."));
+  await vi.advanceTimersByTimeAsync(16_000);
+  await screen.findByText(/came in while you were writing/);
+  expect((await box()).value).toBe("It's fixed.");
+});
+
+test("signed out meanwhile, they sign in beside it and what they wrote stays", async () => {
+  const user = userEvent.setup();
+  open(`/app/threads/${ids.chart}`);
+  await user.type(await box(), "It's fixed.");
+  onSent = () => refused(401, "Sign in first.");
+  await user.click(press("Send to mina"));
+  const link = await screen.findByText("Sign in again");
+  expect([link.getAttribute("href"), link.getAttribute("target")]).toEqual([`/app/threads/${ids.chart}`, "_blank"]);
+  expect((await box()).value).toBe("It's fixed.");
+});
+
+test("too long to send is said before it's sent", async () => {
+  const user = userEvent.setup();
+  open(`/app/threads/${ids.chart}`);
+  await user.click(await box());
+  await user.paste("a".repeat(4_003));
+  expect(screen.getByText("3 characters too long")).toBeDefined();
+  expect(press("Send to mina").hasAttribute("disabled")).toBe(true);
+});
+
+test("who approved is one line, not a message", async () => {
+  adds(entry(sam, "", { text: undefined, approves: { id: held.id } }));
+  open(`/app/threads/${ids.chart}`);
+  const last = (await screen.findAllByRole("listitem")).at(-1);
+  expect(last?.className).toBe("event");
+  expect(last?.textContent).toContain("sam approved the answer");
 });
