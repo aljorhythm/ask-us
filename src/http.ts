@@ -1,8 +1,7 @@
-import { z } from "zod";
 import { readBody, tooLarge } from "./body.ts";
 import { authorise, giveKey, isMaster, takeKey, type Caller } from "./callers.ts";
 import type { Check } from "./check.ts";
-import { parseEntry } from "./entry.ts";
+import { parseEntry, ThreadId } from "./entry.ts";
 import { Failure } from "./failure.ts";
 import { parseFilter } from "./filter.ts";
 import { supportGuide } from "./guide.ts";
@@ -70,9 +69,10 @@ async function route(sql: Sql, request: Request, { check, masterKey }: Options, 
     await forget(sql, onlyReporter(someone).actor);
     return new Response(null, { status: 204 });
   }
-  const [, id = "", log] = /^\/threads\/([^/]+)(\/log)?$/.exec(url.pathname) ?? [];
-  if ((request.method === "GET" && id && !log) || (request.method === "POST" && log)) {
-    if (!z.uuid().safeParse(id).success) throw new Failure("not_found", "There is no such thread.");
+  const [, given = "", log] = /^\/threads\/([^/]+)(\/log)?$/.exec(url.pathname) ?? [];
+  if ((request.method === "GET" && given && !log) || (request.method === "POST" && log)) {
+    const { data: id } = ThreadId.safeParse(given);
+    if (!id) throw new Failure("not_found", "There is no such thread.");
     if (!log) return answer(200, { thread: await readThread(sql, someone, id) });
     return answer(201, await addEntry(sql, someone, id, parseEntry(await json(request), someone.actor), check));
   }

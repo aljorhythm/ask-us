@@ -85,8 +85,10 @@ export const Entry = z.object({
 });
 export type Entry = z.infer<typeof Entry>;
 
-export const Thread = z.object({ id: z.string(), reporter: StoredActor });
-export type Thread = z.infer<typeof Thread>;
+export const ThreadId = z.uuid().brand<"ThreadId">();
+export type ThreadId = z.infer<typeof ThreadId>;
+
+export const Thread = z.object({ id: ThreadId, reporter: StoredActor });
 
 /** An entry with everything in it, as support is sent it and the app's check is given it. */
 export type Shown = Pick<Entry, "id" | "at" | "actor" | "view"> & { to?: string[]; waitingOn: string[]; approval?: Approval; approves?: { id: string; actor?: Actor } & ForReporter } & ForReporter;
