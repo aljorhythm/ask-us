@@ -57,6 +57,13 @@ comes back. An answer from an agent goes through the app's own check, and needs 
 inside its own server or beside it, and adds the proxy, the client or the two tools for agents. It isn't on npm
 yet; [Adding it to an app](docs/adding-it.md) is all you write, and says how to install it before then.
 
+**Our own copy is live:** https://web-production-577a64f3.up.railway.app, where ask-us hears about ask-us. Its tools read these docs to your agent, and tell us
+what's missing. For now only its makers can sign in, with GitHub:
+
+```bash
+claude mcp add --transport http ask-us https://web-production-577a64f3.up.railway.app/mcp
+```
+
 - [docs/adding-it.md](docs/adding-it.md): adding it to an app.
 - [product.md](product.md): what it's like, what agents and people can count on, and the first version.
 - [docs/design.md](docs/design.md): how it works.
