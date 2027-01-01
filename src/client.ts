@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
-import { reach, type Copy, type Reporter } from "./reach.ts";
+import { Known, reach, wrongWith, type Copy, type Reporter } from "./reach.ts";
 
 const Actor = z.object({
   identity: z.object({ provider: z.string(), id: z.string() }),
@@ -58,7 +58,9 @@ const unreachable: Failed = { ok: false, code: "unreachable", message: "ask-us c
 export function askUs(copy: Copy) {
   return {
     for(reporter: Reporter) {
-      const call = <T>(method: string, path: string, answer: (body: unknown) => T, body?: object) => twice(() => once(copy, reporter, method, path, answer, body));
+      const { data: who, error } = Known.safeParse(reporter);
+      const call = async <T>(method: string, path: string, answer: (body: unknown) => T, body?: object): Promise<Result<T>> =>
+        who ? twice(() => once(copy, who, method, path, answer, body)) : { ok: false, code: "invalid", message: `The app has to say who this is for, and what it said can't be used, so nothing was sent or read. ${wrongWith(error)}` };
       return {
         /** Starts a thread, or adds to one. `since` is what the others wrote since their message before: they may not have read it. */
         async send(message: Message): Promise<Result<{ thread: string; entry: Entry; since: Entry[] }>> {
@@ -99,7 +101,7 @@ async function twice<T>(attempt: () => Promise<Result<T>>): Promise<Result<T>> {
   return attempt();
 }
 
-async function once<T>(copy: Copy, reporter: Reporter, method: string, path: string, answer: (body: unknown) => T, body?: object): Promise<Result<T>> {
+async function once<T>(copy: Copy, reporter: Known, method: string, path: string, answer: (body: unknown) => T, body?: object): Promise<Result<T>> {
   try {
     const response = await reach(copy, reporter, method, path, body && JSON.stringify(body));
     const text = await response.text();

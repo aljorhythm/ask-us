@@ -74,7 +74,7 @@ feedbackTools(server, { feedback, reporter: { id: user.id, name: user.name } });
 - `server` is an `McpServer` from `@modelcontextprotocol/sdk` or `@modelcontextprotocol/server`. Make one for each request or session: the
   reporter is fixed when the tools are added.
 - `reporter.id` is your own id for the user, one that never changes. `name`, `role` and `ref` (a link to them in your app) are optional, and
-  kept with each message as they were then.
+  kept with each message as they were then. All four are text. Without an id that is, such as when nobody is signed in, nothing is sent or read.
 - `readOnly: true` leaves out `tell_the_makers`, for a connection that may only read, such as a token without your scope for writing.
 - It's done when it returns: there is nothing to await.
 

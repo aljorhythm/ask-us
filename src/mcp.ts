@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { askUs, type Entry, type Failed, type Listed } from "./client.ts";
-import type { Copy, Reporter } from "./reach.ts";
+import { signedIn, type Copy, type Reporter } from "./reach.ts";
 import { minute, quoted, say, type Answer, type ToolServer } from "./tools.ts";
 
 export { supportTools, type SupportOptions } from "./support-tools.ts";
@@ -98,8 +98,8 @@ export type McpOptions = Copy & {
 export function askUsMcp({ reporter, name = "Tell the makers", ...copy }: McpOptions): (request: Request) => Promise<Response> {
   const feedback = askUs(copy);
   return async (request) => {
-    const who = await reporter(request);
-    if (!who?.id) return Response.json({ error: { code: "unknown_caller", message: "Sign in to the app, or check the sign-in you sent." } }, { status: 401 });
+    const who = signedIn(await reporter(request));
+    if (!who) return Response.json({ error: { code: "unknown_caller", message: "Sign in to the app, or check the sign-in you sent." } }, { status: 401 });
     // One for each request, so nobody is ever answered with someone else's.
     return createMcpHandler(() => {
       const server = new McpServer({ name, version: "1.0.0" });
