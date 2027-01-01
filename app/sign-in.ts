@@ -5,7 +5,7 @@ import { z } from "zod";
 import { readBody } from "../src/body.ts";
 import type { Sql } from "../src/sql.ts";
 import { escape, hidden, page } from "./page.ts";
-import { Place } from "./web.ts";
+import { fromOurPage, Place } from "./web.ts";
 
 /** `id` never changes. `name` is what they're called there now. */
 export type Person = { id: string; name: string };
@@ -162,7 +162,7 @@ export async function signIn({ sql, at, provider, letIn }: SignInOptions) {
     },
     /** The same for a browser, by its cookie. That never opens the MCP server, which another site could then have it send to. */
     browser: {
-      signedIn: (request: Request) => whose(inCookie(request)),
+      signedIn: (request: Request) => whose(fromOurPage(request, at) ? inCookie(request) : undefined),
       signInFirst: (next: Place = "/app") => page(`<h1>Support's threads</h1><p>For ask-us's makers, and whoever helps them: what people told them, and what was answered.</p>
 <form method="post" action="/sign-in">${hidden({ next })}<button>${escape(provider.title)}</button></form>`, 401),
     },

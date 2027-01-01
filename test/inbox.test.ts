@@ -1,13 +1,16 @@
 // Signing in to the page at /app, and what it is sent. The page itself is tested in page/.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { z } from "zod";
 import { ownApp } from "../app/app.ts";
 import { signIn } from "../app/sign-in.ts";
 import { standIn } from "../app/stand-in.ts";
 import { built } from "../app/web.ts";
+import { add } from "../src/add.ts";
 import { askUs } from "../src/client.ts";
 import { askUsOn } from "../src/server.ts";
 import type { Sql } from "../src/sql.ts";
+import { Whole } from "../src/support-reads.ts";
 import { emptyDb } from "./db.ts";
 
 const at = "https://ask-us.example";
@@ -17,6 +20,7 @@ const list = ["mina", "sam", "kim", "another sam"];
 let sql: Sql;
 let makers: ReturnType<typeof askUsOn>;
 let app: ReturnType<typeof ownApp>;
+let mina: ReturnType<ReturnType<typeof askUs>["for"]>;
 const thread = { chart: "", export: "" };
 const web = { page: "<p>the page</p>", files: new Map([["/app/assets/page.js", { type: "text/javascript", body: new TextEncoder().encode("run()") }]]) };
 
@@ -36,6 +40,21 @@ const open = async (path: string, cookie = "") => {
   const response = await app(new Request(`${at}${path}`, { headers: { cookie } }));
   return { status: response.status, text: await response.text(), headers: response.headers };
 };
+/** What the page sends. A browser says itself where it came from, and no page can change that. */
+const say = (path: string, cookie: string, body: object, origin: string | null = at) =>
+  app(new Request(`${at}${path}`, { method: "POST", headers: { cookie, "content-type": "application/json", ...(origin !== null && { origin }) }, body: JSON.stringify(body) }));
+const everyone = [{ type: "reporter" }, { type: "agent support" }, { type: "human support" }];
+/** What Mina sees of her thread: who wrote, and what. */
+const hers = async (id: string) => {
+  const read = await mina.thread(id);
+  if (!read.ok) throw new Error("not read");
+  return read.value.log.map((e) => [e.actor.name, e.text]);
+};
+/** All of it, as support sees it. */
+const whole = async (id: string) => {
+  const answer = await makers.support({ id: "sam", name: "sam", reaches: "all" }).inside(new Request(`http://ask-us/threads/${id}`));
+  return z.object({ thread: Whole }).parse(await answer.json()).thread.log;
+};
 async function write(as: { id: string; name: string; reaches: "all" }, path: string, body: object): Promise<void> {
   const answer = await makers.support(as).inside(new Request(`http://ask-us${path}`, { method: "POST", body: JSON.stringify({ id: randomUUID(), ...body }) }));
   expect(answer.status).toBe(201);
@@ -45,9 +64,9 @@ beforeAll(async () => {
   sql = await emptyDb();
   makers = askUsOn(sql);
   app = ownApp({ makers, onSupport: ["sam", "another sam"], helpers: ["kim"], web, ...(await signIn({ sql, at, provider: standIn({ at, password, people }), letIn: (id) => list.includes(id) })) });
-  const feedback = askUs(makers).for({ id: "mina", name: "mina" });
+  mina = askUs(makers).for({ id: "mina", name: "mina" });
   const send = async (text: string) => {
-    const sent = await feedback.send({ id: randomUUID(), text });
+    const sent = await mina.send({ id: randomUUID(), text });
     if (!sent.ok) throw new Error("not sent");
     return sent.value.thread;
   };
@@ -95,10 +114,52 @@ test("the page runs our script and no other, and its files are there for everyon
   expect([status, text, its.get("content-type")]).toEqual([200, "run()", "text/javascript"]);
 });
 
-test("the page can ask only to read, and only about threads", async () => {
+test("the page can ask only about threads, and write only in one", async () => {
   const cookie = cookieOf(await signInAs("sam"));
   for (const path of ["/app/api/support", "/app/api/openapi.json", "/app/api/threads/next/log", "/app/api/"]) expect((await open(path, cookie)).status).toBe(404);
-  expect((await app(new Request(`${at}/app/api/threads/${thread.chart}/log`, { method: "POST", headers: { cookie, origin: at }, body: "{}" }))).status).toBe(404);
+  for (const path of ["/app/api/me", "/app/api/threads", `/app/api/threads/${thread.chart}`, "/app"]) expect((await say(path, cookie, { id: randomUUID(), text: "Hi." })).status).toBe(404);
+});
+
+test("a maker answers on the page, as themselves, and sent twice it's kept once", async () => {
+  const cookie = cookieOf(await signInAs("sam"));
+  const asked = await mina.send({ id: randomUUID(), text: "Is there a dark mode?" });
+  if (!asked.ok) throw new Error("not sent");
+  const { thread, entry } = asked.value;
+  const answer = { id: randomUUID(), after: entry.id, text: "Yes, it follows your computer.", view: everyone };
+  for (let i = 0; i < 2; i++) expect((await say(`/app/api/threads/${thread}/log`, cookie, answer)).status).toBe(201);
+  expect(await hers(thread)).toEqual([["mina", "Is there a dark mode?"], ["sam", "Yes, it follows your computer."]]);
+
+  // Someone wrote meanwhile: they have to see it first.
+  const late = await say(`/app/api/threads/${thread}/log`, cookie, { ...answer, id: randomUUID() });
+  expect([late.status, await late.text()]).toEqual([409, expect.stringContaining("newer_entry")]);
+});
+
+test("a maker approves on the page what an agent wrote, and then the person sees it", async () => {
+  const cookie = cookieOf(await signInAs("sam"));
+  const asked = await mina.send({ id: randomUUID(), text: "When is export there?" });
+  if (!asked.ok) throw new Error("not sent");
+  const { thread, entry } = asked.value;
+  const key = /ask_us_[\w-]+/.exec(await add(sql, ["agent", "helper", "--shows", "support,reporter"], () => Promise.reject(new Error("no password is needed"))))?.[0] ?? "";
+  const held = randomUUID();
+  const wrote = await makers.handle(new Request(`http://ask-us/threads/${thread}/log`, { method: "POST", headers: { authorization: `Bearer ${key}` }, body: JSON.stringify({ id: held, after: entry.id, text: "By Friday.", view: everyone }) }));
+  expect(wrote.status).toBe(201);
+  expect(await hers(thread)).toHaveLength(1);
+
+  expect((await say(`/app/api/threads/${thread}/log`, cookie, { id: randomUUID(), after: held, approve: held })).status).toBe(201);
+  expect(await hers(thread)).toEqual([["mina", "When is export there?"], ["helper", "By Friday."]]);
+});
+
+test("nothing is written from another site, without a sign-in, or by whoever isn't on support or doesn't reach it", async () => {
+  const before = await hers(thread.chart);
+  const body = () => ({ id: randomUUID(), text: "Hi." });
+  const path = `/app/api/threads/${thread.chart}/log`;
+  const sam = cookieOf(await signInAs("sam"));
+  for (const origin of ["https://evil.example", "null", null]) expect((await say(path, sam, body(), origin)).status).toBe(401);
+  expect((await say(path, "", body(), at)).status).toBe(401);
+  expect((await say(path, cookieOf(await signInAs("mina")), body())).status).toBe(403);
+  expect((await say(path, cookieOf(await signInAs("kim")), body())).status).toBe(404);
+  expect(await hers(thread.chart)).toEqual(before);
+  expect(await whole(thread.chart)).toHaveLength(1);
 });
 
 test("a helper sees only the threads they're tagged in", async () => {

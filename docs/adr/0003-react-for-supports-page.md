@@ -8,7 +8,7 @@ Accepted
 
 ## Context
 
-Someone on support reads threads at `/app`, on ask-us's own app, and will answer and approve there. The first version was HTML written by the server,
+Someone on support reads threads at `/app`, on ask-us's own app, and answers and approves there. The first version was HTML written by the server,
 with no script. It doesn't show what came in until it's loaded again, and can't keep what someone is writing while it does. The owner: "i think
 a frontend framework will help".
 

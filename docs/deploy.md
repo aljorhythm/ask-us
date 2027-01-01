@@ -12,8 +12,8 @@ An app that uses ask-us needs none of this: [it runs inside the app](adding-it.m
 - **Who may use production** is there too, by GitHub id: `ASK_US_MAKERS`, who answer and see every thread, `ASK_US_HELPERS`, who
   answer where they're tagged by name (left out while there are none), and `ASK_US_PEOPLE`, who else may sign in. `anyone` opens
   it to everyone. Whoever is taken off is out as soon as that's applied.
-- **Reading the threads in a browser:** `<address>/app`, for makers and helpers, with the same sign-in. It has what waits for them, every thread they
-  reach, and each one whole. It's to read: they answer and approve through their agent. The home page at `/` is for people who add ask-us to an app.
+- **Reading and answering in a browser:** `<address>/app`, for makers and helpers, with the same sign-in. It has what waits for them, every thread they
+  reach, and each one whole. There they answer, and approve what an agent wrote. Notes to others on support go through their agent. The home page at `/` is for people who add ask-us to an app.
 - **Connecting an agent:** `claude mcp add --transport http ask-us <address>/mcp`. It opens the browser to sign in, and lasts 90 days.
 
 ## Secrets

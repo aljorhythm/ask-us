@@ -46,10 +46,11 @@ export type AppOptions = {
   helpers?: string[];
   /** What someone who isn't signed in is told. */
   signInFirst?: () => Response;
-  /** The page where support reads the threads. It needs `browser` too, and without them there is none. */
+  /** The page where support reads the threads and answers. It needs `browser` too, and without them there is none. */
   web?: Web;
   /** Signing in with a browser. */
   browser?: {
+    /** For a request that writes, only if our own page sent it: `fromOurPage`. */
     signedIn: (request: Request) => Promise<Person | undefined>;
     /** The page that asks them to sign in, and sends them on to where they were going. Left out where everyone is signed in already. */
     signInFirst?: (next: Place | undefined) => Response;
@@ -88,15 +89,15 @@ export function ownApp({ makers, signedIn, onSupport, helpers = [], signInFirst 
     const signing = await route?.(request);
     if (signing) return signing;
     if (url.pathname === "/") return home({ mcp: mcp ?? `${url.origin}/mcp`, open });
-    if (web && browser && request.method === "GET" && /^\/app(\/|$)/.test(url.pathname)) {
+    if (web && browser && ["GET", "POST"].includes(request.method) && /^\/app(\/|$)/.test(url.pathname)) {
       const asset = file(web, url.pathname);
       if (asset) return asset;
       const person = await browser.signedIn(request);
-      if (!person && isApi(url)) return refusal(401, "signed_out", "Sign in first.");
+      if (!person && (isApi(url) || request.method !== "GET")) return refusal(401, "signed_out", "Sign in first.");
       if (!person) return browser.signInFirst?.(Place.safeParse(url.pathname).data) ?? notSignedIn();
       const as = asSupport(person);
       if (!as) return isApi(url) ? refusal(403, "not_allowed", "This is for ask-us's makers.") : notOnSupport(person.name);
-      return inbox(url, web, { as, name: person.name, signOut: browser.signInFirst !== undefined });
+      return inbox(request, web, { as, name: person.name, signOut: browser.signInFirst !== undefined });
     }
     if (url.pathname !== "/mcp") return new Response("There is nothing here. An agent connects to /mcp.\n", { status: 404 });
     const person = await signedIn(request);
