@@ -200,6 +200,7 @@ export const hidden = (fields: Record<string, string>) => Object.entries(fields)
 /** Never in a frame, never kept. `same-origin`, since with no referrer at all a browser won't say where its form came from. */
 export const page = (body: string, status = 200) => new Response(`<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ask-us</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
   :root { color-scheme: light dark }
   body { font: 1rem/1.5 system-ui, sans-serif; max-width: 28rem; margin: 4rem auto; padding: 0 1rem }
@@ -208,7 +209,7 @@ export const page = (body: string, status = 200) => new Response(`<!doctype html
 </style>
 ${body}
 </html>
-`, { status, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'", "cache-control": "no-store", "referrer-policy": "same-origin" } });
+`, { status, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'", "cache-control": "no-store", "referrer-policy": "same-origin" } });
 
 const wrong = "<h1>This sign-in can't go on</h1><p>It may be too old, or from another browser. Start again from your agent.</p>";
 

@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { icon, icons } from "./icon.ts";
 import { askUs } from "../src/client.ts";
 import { feedbackTools, supportTools, type ToolServer } from "../src/mcp.ts";
 import type { askUsOn } from "../src/server.ts";
@@ -61,13 +62,15 @@ export function ownApp({ makers, signedIn, onSupport, signInFirst = notSignedIn,
     // Humans here sign in to the app and have no password, so none is tried: each try costs memory, and anyone could make them.
     if (/^\/support(\/|$)/.test(url.pathname) && /^basic/i.test(request.headers.get("authorization") ?? "")) return notSignedIn();
     if (/^\/support(\/|$)/.test(url.pathname)) return makers.handle(new Request(new URL((url.pathname.slice("/support".length) || "/") + url.search, url), request));
+    const drawn = icon(url.pathname);
+    if (drawn) return drawn;
     const signing = await route?.(request);
     if (signing) return signing;
     if (url.pathname !== "/mcp") return new Response("ask-us's own app. Connect an agent to /mcp.\n", { status: url.pathname === "/" ? 200 : 404 });
     const person = await signedIn(request);
     if (!person) return signInFirst();
     return createMcpHandler(() => {
-      const server = new McpServer({ name: "ask-us", version: "1.0.0" });
+      const server = new McpServer({ name: "ask-us", version: "1.0.0", icons });
       docsTool(server);
       feedbackTools(server, { feedback, reporter: person });
       if (onSupport.includes(person.id)) supportTools(server, { as: makers.support({ name: person.name }) });

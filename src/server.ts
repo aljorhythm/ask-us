@@ -61,7 +61,7 @@ export async function listen(handle: (request: Request) => Promise<Response>, po
     }
     void handle(request).then(async (response) => {
       outgoing.writeHead(response.status, Object.fromEntries(response.headers));
-      outgoing.end(await response.text());
+      outgoing.end(Buffer.from(await response.arrayBuffer())); // not as text, which would spoil a picture
     }).catch((error: unknown) => {
       // One request that fails is never the end of the server.
       console.error("ask-us: a request failed:", error instanceof Error ? error.name : "failed");
