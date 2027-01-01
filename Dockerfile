@@ -1,4 +1,13 @@
-# ask-us's own app (app/), as it's hosted. Node runs the TypeScript as it is, so nothing is built.
+# ask-us's own app (app/), as it's hosted. Node runs the TypeScript as it is. Only the page at /app is built.
+FROM node:26-slim AS web
+WORKDIR /app
+COPY package.json package-lock.json tsconfig.json ./
+RUN npm ci --ignore-scripts
+COPY src src
+COPY app app
+COPY web web
+RUN npm run build:web
+
 FROM node:26-slim
 ENV NODE_ENV=production
 WORKDIR /app
@@ -6,6 +15,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
 COPY src src
 COPY app app
+COPY --from=web /app/web/dist web/dist
 # The pages it serves to agents.
 COPY README.md product.md ./
 COPY docs/adding-it.md docs/design.md docs/

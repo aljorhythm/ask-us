@@ -26,7 +26,9 @@ ask-us-check()   ( cd "$ASK_US_ROOT" && _ask_us_node node scripts/heavy.mts npm 
 # To try, or to have tested from outside: in memory, with a stand-in app. What it prints is all a tester needs.
 ask-us-dev()     ( cd "$ASK_US_ROOT" && _ask_us_node node scripts/dev.mts )
 # ask-us's own app, on this computer: read its docs and tell its makers what is missing, from an agent. Kept in data/.
-ask-us-app()     ( cd "$ASK_US_ROOT" && _ask_us_node node app/start.ts "$@" )
+ask-us-app()     ( cd "$ASK_US_ROOT" && _ask_us_node npm run --silent build:web -- --logLevel warn && _ask_us_node node app/start.ts "$@" )
+# The page at /app with hot reload, at localhost:5173/app/. It asks ask-us-app, so run that too.
+ask-us-web()     ( cd "$ASK_US_ROOT" && _ask_us_node npx vite web )
 
 # ── deploy ─────────────────────────────────────────────────────────────────────────────────────────────────
 ask-us-deploy()  ( "$ASK_US_ROOT/scripts/deploy.sh" "$@" ) # this commit to preview: production deploys from main, in CI
@@ -73,6 +75,7 @@ ask-us commands (source commands.sh to get them):
             ask-us-dev              ask-us and a stand-in app on localhost:3000 and 3001 (PORT for others), in memory;
                                     what it prints is all a tester needs
             ask-us-app              ask-us's own app, on this computer: its docs, and telling its makers what's missing
+            ask-us-web              the page at /app with hot reload, beside ask-us-app
             ask-us-todo             work items by status   (done: finished ones, owner: what waits on the owner)
 
   deploy    ask-us-deploy preview   this commit to the preview (docs/deploy.md; production deploys from main)

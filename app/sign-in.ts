@@ -4,8 +4,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { readBody } from "../src/body.ts";
 import type { Sql } from "../src/sql.ts";
-import { Place } from "./inbox.ts";
 import { escape, hidden, page } from "./page.ts";
+import { Place } from "./web.ts";
 
 /** `id` never changes. `name` is what they're called there now. */
 export type Person = { id: string; name: string };
