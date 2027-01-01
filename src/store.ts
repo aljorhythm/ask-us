@@ -3,7 +3,7 @@ import { z } from "zod";
 import { covers, matchesAny, sameIdentity, type Actor, type Match, type Tagged } from "./actor.ts";
 import { support, type Reaches } from "./callers.ts";
 import { verdict, type Check, type Verdict } from "./check.ts";
-import { Entry, Expected, Matcher, sent, shown, Thread, ThreadId, turn, type NewEntry } from "./entry.ts";
+import { Entry, Expected, Matcher, sent, shown, Thread, ThreadId, turn, working, type NewEntry } from "./entry.ts";
 import { Failure } from "./failure.ts";
 import type { Filter } from "./filter.ts";
 import { expectedAfter, support as all } from "./expected.ts";
@@ -42,8 +42,10 @@ export async function addEntry(sql: Sql, writer: Someone, id: ThreadId, entry: N
   return sql.transaction(async (tx) => {
     const thread = await reach(tx, writer, id, "FOR UPDATE"); // one writer at a time, so entries have one order
     const again = await earlier(tx, writer.actor, entry, thread);
+    if (!again) turnAway(writer.actor, thread);
     const log = await readLog(tx, thread);
     const kept = again?.entry ?? (await append(tx, writer, thread, log, entry, checked));
+    if (!again) await hold(tx, writer.actor, thread, kept.expected_actors);
     return { entry: sent(kept, writer.actor, log.filter(canView(writer.actor))), ...(writer.actor.type === "reporter" && { since: sinceTheirs(writer.actor, log, kept) }) };
   });
 }
@@ -52,6 +54,7 @@ export async function addEntry(sql: Sql, writer: Someone, id: ThreadId, entry: N
 async function ask(sql: Query, writer: Someone, id: ThreadId, entry: NewEntry, check: Check): Promise<Verdict | undefined> {
   const thread = await reach(sql, writer, id);
   if (await earlier(sql, writer.actor, entry, thread)) return undefined;
+  turnAway(writer.actor, thread);
   const log = await readLog(sql, thread);
   if (!decide(writer, log, entry, await tagged(sql, writer.actor, log, entry)).unchecked) return undefined;
   const { text, refs, data } = entry;
@@ -59,7 +62,65 @@ async function ask(sql: Query, writer: Someone, id: ThreadId, entry: NewEntry, c
 }
 
 export async function readThread(sql: Query, reader: Someone, id: ThreadId) {
+  const thread = await reach(sql, reader, id);
+  const { taken } = thread;
+  if (!taken || !isSession(reader.actor, taken.by)) return whole(sql, reader, thread);
+  await give(sql, reader.actor, id);
   return whole(sql, reader, await reach(sql, reader, id));
+}
+
+const atATime = "5 minutes";
+/** Who works on a thread `t`, if someone still does. */
+const takenNow = "CASE WHEN t.taken_until > now() THEN jsonb_build_object('by', t.taken_by, 'until', t.taken_until) END AS taken";
+
+/** The same session of the same agent. One that doesn't say which it is, is never the same as another. */
+const isSession = (a: Actor, b: Actor) => sameIdentity(a.identity, b.identity) && a.session !== undefined && a.session === b.session;
+
+/** A thread that waits on the agent, for this session alone: the one it has already, or else the longest wait of those nobody has. */
+export async function takeNext(sql: Sql, agent: Someone) {
+  const { actor, reaches } = agent;
+  if (actor.type !== "agent support") throw new Failure("not_allowed", "Only an agent on support takes a thread. A human can write in any they reach.");
+  const { session } = actor;
+  if (session === undefined) throw new Failure("invalid", "Say which session this is: Ask-Us-Session: <what your harness calls it>. Without it, another could do the same work.");
+  return sql.transaction(async (tx) => {
+    // The same session asking twice at once: the second waits here, and gets what the first got.
+    await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [JSON.stringify([actor.identity, session])]);
+    for (;;) {
+      const [found] = z.array(z.object({ id: ThreadId })).parse(await tx.query(
+        `SELECT t.id FROM ask_us.threads t
+         CROSS JOIN LATERAL (SELECT e.expected_actors, e.at FROM ask_us.entries e WHERE e.thread = t.id ORDER BY e.n DESC LIMIT 1) now_
+         CROSS JOIN LATERAL (SELECT t.taken_until > now() AS taken, t.taken_by->'identity' = $2::jsonb AND t.taken_by->>'session' = $3 AS theirs) has
+         WHERE ask_us.matches(now_.expected_actors, $1, $2::jsonb) AND (has.taken IS NOT TRUE OR has.theirs)
+           AND ($4::jsonb IS NULL OR ${everWaitedOn("t.id", "$4")})
+         ORDER BY (has.taken AND has.theirs) IS TRUE DESC, now_.at, t.id
+         LIMIT 1 FOR UPDATE OF t SKIP LOCKED`,
+        [actor.type, JSON.stringify(actor.identity), session, reaches === "all" ? null : byName(actor)],
+      ));
+      if (!found) return null;
+      // Someone may have answered between finding it and locking it. It's locked now, so what is read here stays so.
+      const log = await readLog(tx, await reach(tx, agent, found.id));
+      if (!matchesAny(log.at(-1)?.expected_actors ?? [], actor)) continue;
+      await give(tx, actor, found.id);
+      return whole(tx, agent, await reach(tx, agent, found.id));
+    }
+  });
+}
+
+async function give(sql: Query, to: Actor, id: ThreadId): Promise<void> {
+  await sql.query(`UPDATE ask_us.threads SET taken_by = $2, taken_until = now() + interval '${atATime}' WHERE id = $1`, [id, JSON.stringify(to)]);
+}
+
+/** Another agent works on it, or another session of this one. Humans and the reporter can always write. */
+function turnAway(writer: Actor, { taken }: Reached): void {
+  if (writer.type !== "agent support" || !taken || isSession(writer, taken.by)) return;
+  throw new Failure("taken", `${taken.by.name ?? "An agent"} is working on this thread in another session, until ${taken.until.toISOString()} at least. Take another: POST /threads/next.`, taken.until);
+}
+
+/** After an entry: whoever has the thread keeps it as long as it waits on them, with their time started again if the entry is theirs. */
+async function hold(tx: Query, writer: Actor, { id, taken }: Reached, expected: Tagged[]): Promise<void> {
+  if (!taken) return;
+  if (!matchesAny(expected, taken.by)) await tx.query("UPDATE ask_us.threads SET taken_by = NULL, taken_until = NULL WHERE id = $1", [id]);
+  else if (isSession(writer, taken.by)) await give(tx, writer, id);
 }
 
 /** Threads with the first and last entry their reader can view that says something, by the time of the last, and whether there are more. */
@@ -72,7 +133,7 @@ export async function listThreads(sql: Query, { actor: reader, reaches }: Someon
     AND NOT EXISTS (SELECT 1 FROM ask_us.entries h WHERE h.thread = t.id AND h.n > e.n AND h.actor->>'type' = 'human support') ORDER BY e.n`;
   const on = filter.waitingOn === undefined || filter.waitingOn === "me" ? null : await named(sql, filter.waitingOn);
   const rows = await sql.query(
-    `SELECT t.id, t.reporter, now_.expected_actors, (SELECT count(*)::int FROM ask_us.entries e WHERE e.thread = t.id AND ${viewable}) AS messages, to_json(ARRAY(${held})) AS held, to_json(first_) AS first, to_json(last_) AS last
+    `SELECT t.id, t.reporter, ${takenNow}, now_.expected_actors, (SELECT count(*)::int FROM ask_us.entries e WHERE e.thread = t.id AND ${viewable}) AS messages, to_json(ARRAY(${held})) AS held, to_json(first_) AS first, to_json(last_) AS last
      FROM ask_us.threads t
      CROSS JOIN LATERAL (SELECT e.expected_actors FROM ask_us.entries e WHERE e.thread = t.id ORDER BY e.n DESC LIMIT 1) now_
      CROSS JOIN LATERAL (SELECT e.* FROM ask_us.entries e WHERE e.thread = t.id AND ${viewable} ORDER BY e.n LIMIT 1) first_
@@ -91,10 +152,11 @@ export async function listThreads(sql: Query, { actor: reader, reaches }: Someon
   const releasedOnes = released.length > 0 ? z.array(Entry).parse(await sql.query("SELECT * FROM ask_us.entries WHERE id = ANY($1)", [released])) : [];
   const others = releasedOnes.filter(canView(reader));
   return {
-    threads: threads.map(({ id, reporter, expected_actors, held, messages, first, last }) => ({
+    threads: threads.map(({ id, reporter, taken, expected_actors, held, messages, first, last }) => ({
       id,
       reporter,
       ...turn(expected_actors, held, last, reader),
+      ...working(taken, reader),
       messages,
       first: sent(seenAs(first, reader, releasedOnes), reader, others),
       last: sent(seenAs(last, reader, releasedOnes), reader, others),
@@ -113,7 +175,7 @@ const byName = ({ identity }: Actor) => JSON.stringify([{ identity }]);
 
 /** The thread, if they can reach it. One that they can't answers the same as one that isn't there. */
 async function reach(sql: Query, { actor: who, reaches }: Someone, id: ThreadId, lock: "" | "FOR UPDATE" = ""): Promise<Reached> {
-  const rows = z.array(Reached).parse(await sql.query(`SELECT id, reporter FROM ask_us.threads WHERE id = $1 ${lock}`, [id]));
+  const rows = z.array(Reached).parse(await sql.query(`SELECT t.id, t.reporter, ${takenNow} FROM ask_us.threads t WHERE t.id = $1 ${lock}`, [id]));
   const thread = rows[0];
   const theirs = async () => (who.type === "reporter" ? thread && sameIdentity(thread.reporter.identity, who.identity) : reaches === "all" || (await sql.query(`SELECT 1 WHERE ${everWaitedOn("$1", "$2")}`, [id, byName(who)])).length > 0);
   if (!thread || !(await theirs())) throw new Failure("not_found", "There is no such thread.");
@@ -148,10 +210,10 @@ async function readLog(sql: Query, { id }: Reached): Promise<Entry[]> {
 }
 
 async function whole(sql: Query, { actor: reader }: Someone, thread: Reached) {
-  const { id, reporter } = thread;
+  const { id, reporter, taken } = thread;
   const log = await readLog(sql, thread);
   const theirs = seenBy(reader, log);
-  return { id, reporter, ...turn(log.at(-1)?.expected_actors ?? [], heldNow(log).filter(canView(reader)), theirs.at(-1), reader), log: theirs.map((e, _, seen) => sent(e, reader, seen)) };
+  return { id, reporter, ...turn(log.at(-1)?.expected_actors ?? [], heldNow(log).filter(canView(reader)), theirs.at(-1), reader), ...working(taken, reader), log: theirs.map((e, _, seen) => sent(e, reader, seen)) };
 }
 
 const hashOf = (thread: string | undefined, entry: NewEntry) => createHash("sha256").update(JSON.stringify([thread ?? "new", entry])).digest("hex");

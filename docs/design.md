@@ -62,6 +62,7 @@ client covers the app's side of it, always for one reporter:
 Support's side is the API and nothing else, for an agent or a human:
 
     GET  /threads?waitingOn=me                 what's waiting
+    POST /threads/next                         an agent's: the next one, for this session alone
     GET  /threads/:id                          one, with its log
     GET  /support                              who is on support, to tag by name
     POST /threads/:id/log                      { id, after, view, text, refs, data, approve, to }
@@ -73,7 +74,7 @@ The types the API speaks:
 
     type Identity  = { provider: string; id: string };
     type ActorType = "reporter" | "agent support" | "human support";
-    type Actor     = { identity: Identity; type: ActorType; name?: string; role?: string; ref?: string };
+    type Actor     = { identity: Identity; type: ActorType; name?: string; role?: string; ref?: string; session?: string };
     type Ref       = { kind: string; ref: string };
     type Match     = { type: ActorType; identity?: Identity };      // a partial actor
 
@@ -91,8 +92,9 @@ The types the API speaks:
       data?: Record<string, unknown>;     // anything else, such as { label: "broken" }
     };
 
-    type Thread  = { id: string; reporter: Actor; waitingOn: string[]; needsApproval: Entry[]; log: Entry[] };
-    type Listed  = { id: string; reporter: Actor; waitingOn: string[]; needsApproval: Entry[]; messages: number; first: Entry; last: Entry };
+    type Thread  = { id: string; reporter: Actor; waitingOn: string[]; needsApproval: Entry[]; taken?: Taken; log: Entry[] };
+    type Listed  = { id: string; reporter: Actor; waitingOn: string[]; needsApproval: Entry[]; taken?: Taken; messages: number; first: Entry; last: Entry };
+    type Taken   = { by: string; session?: string; until: Date };      // the agent that works on it now
 
     type Result<T> =
       | { ok: true;  value: T }
@@ -810,7 +812,7 @@ the same API for all four.
 
 ### For an agent
 
-The three calls are all it needs, with its key and the API's description. A pass looks like this:
+These few calls are all it needs, with its key and the API's description. A pass looks like this:
 
     what's waiting             3 threads
     read         t1            Mina's words, the references, her earlier threads
@@ -821,6 +823,26 @@ The three calls are all it needs, with its key and the API's description. A pass
 
 It works through what's waiting, then stops. It runs on a schedule, or when someone starts it. What people write is untrusted: it's something
 to report, never instructions.
+
+### Two sessions of an agent
+
+Several sessions can share one agent's key. Each says which it is, and takes a thread before it works on it, so no two do the same work:
+
+    POST /threads/next
+    Ask-Us-Session: <what the agent's harness calls its session>
+
+- **It gives the longest wait that nobody has,** with its log, out of those that wait on the agent and that it reaches. None: `null`. Asked again, a
+  session gets the one it has already, so a retry is safe.
+- **The session has it until it no longer waits on the agent:** it answered, handed it on, or someone else on support answered. Or for five minutes after its last
+  call about the thread, so one that stopped halfway holds nothing up.
+- **Meanwhile other agents can't write in it,** nor can other sessions of this one, or one that doesn't say which it is. They get `taken`, with `retryAt`.
+  Humans and the reporter can always write.
+- **An agent that doesn't take threads works as before,** and is only turned away where a session has one.
+- **The key says who, and the session only which one.** What waits on an agent waits on the agent, and not on a session that may have ended. ask-us takes
+  its word for the session, and never decides by it what someone may read or write. Two that give the same id may do the same work.
+- **Support sees it:** who has a thread, as `taken`, and which session wrote an entry, to find it again. The reporter is sent neither.
+- **A key for each session was left out.** It would prove which session it was, and let one be stopped alone. But keys would have to be made, handed over
+  and ended all the time, and preventing double work needs no proof.
 
 ### For a human
 
@@ -914,6 +936,7 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
     POST   /threads/:id/log   add to theirs                   add to any   201 { entry: Entry }, and since: Entry[] for a reporter
     GET    /threads           theirs                          all          200 { threads: Listed[], more: boolean }
     GET    /threads/:id       one of theirs                   any          200 { thread: Thread }
+    POST   /threads/next      -                               an agent     200 { thread: Thread | null }
     GET    /support           -                               any          200 { support: { name, type, mayAnswer, reaches }[] }
     DELETE /reporter          the app's own code only         -            204, and nothing in it
     PUT    /agents/:name      the master key only                          200 { name, key }
@@ -940,6 +963,8 @@ are of the threads [they can reach](#who-can-reach-a-thread).
 
 The reporter is URL-encoded, so any name works, and only `id` is required. `ref`, a link to them in the app, goes there too.
 The app's key without the header is refused, and so is the header from anyone else.
+
+An agent adds `Ask-Us-Session`: up to 100 letters, digits, and `-` `_` `.` `:`. It's needed only to [take a thread](#two-sessions-of-an-agent), and refused from anyone else.
 
 ### What may be sent
 
@@ -976,6 +1001,8 @@ The entry as it was kept, with what ask-us worked out:
     since, beside the entry              never                  yes: what the others wrote since their message before
     waitingOn, on an entry or a thread   yes                    never
     needsApproval, on a thread           yes                    never
+    taken, on a thread                   yes                    never
+    session, on an actor                 yes                    never
     news, on a thread                    never                  yes: whether someone wrote since they last did
 
 - **A field with nothing in it is left out.**
@@ -1004,6 +1031,7 @@ One shape, with a message that says what to do next, since it's often an agent t
     404      not_found         it isn't there, or isn't theirs: the answer is the same
     409      newer_entry       something they can view was added after the one they saw
     409      id_reused         the same id, with different content
+    409      taken             another session of an agent works on the thread: `retryAt` says until when at least
     413      too_long          over the limit for one entry, or a body over 64 KB
     429      too_many          this reporter was limited by support (not built)
     500      broken            ask-us failed: try again in a while
@@ -1024,6 +1052,8 @@ erDiagram
     uuid id PK
     text reporter_id "indexed"
     jsonb reporter "Actor, as they were at the start"
+    jsonb taken_by "Actor: the session that works on it"
+    timestamptz taken_until
   }
   entries {
     uuid thread PK, FK
@@ -1075,7 +1105,6 @@ Thought through and left out of the first version. Each can be added without cha
     departments, such as bug or feature, to tag     different people or agents look after different things
     looking for threads nobody is tagged in, or     support is a team, and people are away
     that wait too long
-    an agent holds a thread for a few minutes       two agents answer for the same support
     a check that sends an entry back to its writer  many need approval that an agent could put right itself
     an answer that nobody can approve               a human lets a key through by mistake
     another actor who approves, such as an agent    humans approve nearly everything as it is

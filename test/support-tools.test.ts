@@ -106,6 +106,15 @@ test("their own answer goes out instead of one that waited", async () => {
   expect(await call("support_inbox", { thread: asked.thread })).toContain("Never sent: a human wrote after it instead");
 });
 
+test("they see that an agent is working on a thread, and can still answer", async () => {
+  const { call } = await sam();
+  const { thread, after } = await send("My chart is empty.");
+  await makers.handle(new Request("https://app.example/threads/next", { method: "POST", headers: { authorization: `Bearer ${helper}`, "ask-us-session": "one" } }));
+  expect(await call("support_inbox", { thread })).toMatch(/helper is working on it, until .* UTC at least, in session "one"/);
+  expect(await call("support_answer", { thread, after, text: "Fixed." })).toContain("Sent.");
+  expect(await call("support_inbox", { thread })).not.toContain("is working on it");
+});
+
 test("a note is for support only, and hands the thread on", async () => {
   const { call } = await sam();
   const { thread } = await send("My chart is empty.");

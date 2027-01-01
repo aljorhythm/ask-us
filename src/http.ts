@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { readBody, tooLarge } from "./body.ts";
 import { authorise, giveKey, isMaster, takeKey, type Caller } from "./callers.ts";
 import type { Check } from "./check.ts";
@@ -9,10 +10,10 @@ import { supportGuide } from "./guide.ts";
 import { description } from "./openapi.ts";
 import { Known, wrongWith } from "./reach.ts";
 import type { Sql } from "./sql.ts";
-import { addEntry, forget, listSupport, listThreads, readThread, startThread, type Someone } from "./store.ts";
+import { addEntry, forget, listSupport, listThreads, readThread, startThread, takeNext, type Someone } from "./store.ts";
 
 const answer = (status: number, body: unknown) => Response.json(body, { status });
-const failed = (failure: Failure) => answer(failure.status, { error: { code: failure.code, message: failure.message } });
+const failed = (failure: Failure) => answer(failure.status, { error: { code: failure.code, message: failure.message, ...(failure.retryAt && { retryAt: failure.retryAt }) } });
 
 export type Options = {
   /** Decides which answers from an agent need a human. Without it, they all do. */
@@ -62,9 +63,10 @@ async function route(sql: Sql, request: Request, check: Check | undefined, maste
 
   const caller = await who(request);
   if (!caller) throw new Failure("unknown_caller", "These credentials aren't known. Send a key, or a username and password.");
-  const someone = identity(caller, request.headers.get("ask-us-reporter"));
+  const someone = identity(caller, request.headers.get("ask-us-reporter"), request.headers.get("ask-us-session"));
 
   if (at === "GET /threads") return answer(200, await listThreads(sql, someone, parseFilter(url.searchParams, someone.actor)));
+  if (at === "POST /threads/next") return answer(200, { thread: await takeNext(sql, someone) });
   if (at === "GET /support") return answer(200, { support: await listSupport(sql, someone.actor) });
   if (at === "POST /threads") return answer(201, { thread: await startThread(sql, onlyReporter(someone), parseEntry(await json(request), someone.actor)) });
   if (at === "DELETE /reporter") {
@@ -81,15 +83,21 @@ async function route(sql: Sql, request: Request, check: Check | undefined, maste
   throw new Failure("not_found", "There is no such call. GET / says which there are.");
 }
 
+/** What an agent's harness calls its session. Only to tell one from another, so the agent is taken at its word. */
+const Session = z.string().regex(/^[\w.:-]{1,100}$/);
+
 /** Who is reading or writing: the actor an entry captures. The app only ever speaks for one reporter. */
-function identity(caller: Caller, header: string | null): Someone {
+function identity(caller: Caller, header: string | null, said: string | null): Someone {
+  if (said !== null && caller.type !== "agent support") throw new Failure("invalid", "Ask-Us-Session is for an agent's key only.");
+  const { data: session, error: wrong } = Session.optional().safeParse(said ?? undefined);
+  if (wrong) throw new Failure("invalid", "Ask-Us-Session is up to 100 letters, digits, and - _ . :");
   if (caller.type !== "app") {
     if (header !== null) throw new Failure("invalid", "Ask-Us-Reporter is for the app's key only.");
-    return { actor: { identity: { provider: "ask-us", id: caller.id }, type: caller.type, name: caller.name }, shows: caller.shows, reaches: caller.reaches };
+    return { actor: { identity: { provider: "ask-us", id: caller.id }, type: caller.type, name: caller.name, ...(session !== undefined && { session }) }, shows: caller.shows, reaches: caller.reaches };
   }
   const given = new URLSearchParams(header ?? "");
-  const said = (field: string) => given.get(field) ?? undefined;
-  const { data, error } = Known.safeParse({ id: said("id"), name: said("name"), role: said("role"), ref: said("ref") });
+  const field = (name: string) => given.get(name) ?? undefined;
+  const { data, error } = Known.safeParse({ id: field("id"), name: field("name"), role: field("role"), ref: field("ref") });
   if (error) throw new Failure("invalid", `Say who this is for: Ask-Us-Reporter: id=...&name=..., URL-encoded. ${wrongWith(error)}`);
   const { id, name, role, ref } = data;
   return { actor: { identity: { provider: "app", id }, type: "reporter", ...(name ? { name } : {}), ...(role ? { role } : {}), ...(ref ? { ref } : {}) }, shows: [] };

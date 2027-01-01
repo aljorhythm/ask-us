@@ -65,6 +65,7 @@ export const StoredActor = z.object({
   name: z.string().exactOptional(),
   role: z.string().exactOptional(),
   ref: z.string().exactOptional(),
+  session: z.string().exactOptional(),
 });
 
 /** An entry as it's kept. */
@@ -88,7 +89,11 @@ export type Entry = z.infer<typeof Entry>;
 export const ThreadId = z.uuid().brand<"ThreadId">();
 export type ThreadId = z.infer<typeof ThreadId>;
 
-export const Thread = z.object({ id: ThreadId, reporter: StoredActor });
+/** The session of an agent that works on a thread, while it does. */
+const Taken = z.object({ by: StoredActor, until: z.coerce.date() });
+export type Taken = z.infer<typeof Taken>;
+
+export const Thread = z.object({ id: ThreadId, reporter: StoredActor, taken: Taken.nullable() });
 
 /** An entry with everything in it, as support is sent it and the app's check is given it. */
 export type Shown = Pick<Entry, "id" | "at" | "actor" | "view"> & { to?: string[]; waitingOn: string[]; approval?: Approval; approves?: { id: string; actor?: Actor } & ForReporter } & ForReporter;
@@ -127,15 +132,21 @@ function forReporter(entry: Entry) {
   return { id: entry.id, at: entry.at, actor: entry.actor, ...said(entry) };
 }
 
-/** Theirs say who they tagged, and so who has them. */
+/** Theirs say who they tagged, and so who has them. Which session wrote one is for support. */
 function toReporter(entry: Entry) {
-  return { ...forReporter(entry), ...(entry.actor.type === "reporter" && { to: entry.tagged ? names(entry.tagged) : ["support"] }) };
+  const { identity, type, name, role, ref } = entry.actor;
+  const actor: Actor = { identity, type, ...(name !== undefined && { name }), ...(role !== undefined && { role }), ...(ref !== undefined && { ref }) };
+  return { ...forReporter(entry), actor, ...(entry.actor.type === "reporter" && { to: entry.tagged ? names(entry.tagged) : ["support"] }) };
 }
 
 /** An entry as someone is sent it. A reporter isn't told who else can view it, who support tagged, who the thread waits on, or that anything needs approval. */
 export function sent(entry: Entry, to: Actor, others: Entry[]): ReturnType<typeof toReporter> | Shown {
   return to.type === "reporter" ? toReporter(entry) : shown(entry, others);
 }
+
+/** Who works on a thread now, as support is told it. */
+export const working = (taken: Taken | null, to: Actor): { taken?: { by: string; session?: string; until: Date } } =>
+  taken && to.type !== "reporter" ? { taken: { by: taken.by.name ?? taken.by.type, ...(taken.by.session !== undefined && { session: taken.by.session }), until: taken.until } } : {};
 
 /** Who a thread waits on, as someone is told it, and what needs approval. A reporter learns only whether someone wrote since they last did. */
 export function turn(actors: Tagged[], held: Entry[], last: Entry | undefined, to: Actor): { waitingOn: string[]; needsApproval: Shown[] } | { news: boolean } {

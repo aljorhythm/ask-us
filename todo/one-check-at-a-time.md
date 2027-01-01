@@ -12,4 +12,4 @@ Seen in the security review of 2027-01-01, with a check that took longer to fail
 - Either one check at a time for a thread, and the rest wait for it,
 - or keep an answer that didn't pass, also when another went out meanwhile.
 
-The second shows a human what was tried. [The session id](agents-dont-overlap.md) doesn't stop it: one session can do it alone.
+The second shows a human what was tried. [Taking a thread](../docs/design.md#two-sessions-of-an-agent) doesn't stop it: one session can do it alone.

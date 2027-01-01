@@ -1,6 +1,8 @@
 // Conversations as they go, written to docs/examples for people to read. A change in what ask-us answers fails here until
 // `ask-us-examples` writes them again, so the change can be read as a diff.
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, test } from "vitest";
+import { z } from "zod";
 import type { Match } from "../src/actor.ts";
 import { addHuman, addKey, support } from "../src/callers.ts";
 import { askUsProxy } from "../src/proxy.ts";
@@ -10,7 +12,7 @@ import { Example, type Send } from "./example.ts";
 
 const all: Match[] = [{ type: "reporter" }, ...support];
 let ask: Awaited<ReturnType<typeof serve>>;
-let toAskUs: (authorization?: string) => Send;
+let toAskUs: (authorization?: string, session?: string) => Send;
 let toApp: (name?: string) => Send;
 let helper: string;
 
@@ -22,7 +24,7 @@ beforeAll(async () => {
   ask = await serve(sql, 0, { check: (entry) => Promise.resolve(entry.text?.includes("Friday") ? { passed: false, why: "promises a day" } : { passed: true }) });
   const url = `http://localhost:${String(ask.port)}`;
   const init = (method: string, body?: string) => ({ method, ...(body === undefined ? {} : { body }) });
-  toAskUs = (authorization) => (method, path, body) => fetch(url + path, { ...init(method, body), headers: authorization ? { authorization } : {} });
+  toAskUs = (authorization, session) => (method, path, body) => fetch(url + path, { ...init(method, body), headers: { ...(authorization && { authorization }), ...(session && { "ask-us-session": session }) } });
   toApp = (id) => {
     const proxy = askUsProxy({ url, key, reporter: () => (id === undefined ? undefined : { id, name: id.split(" ")[0] ?? id }) });
     return (method, path, body) => proxy(new Request(`https://app.example${path}`, { ...init(method, body), headers: body === undefined ? {} : { "content-type": "application/json" } }));
@@ -30,10 +32,16 @@ beforeAll(async () => {
 }, 60_000);
 afterAll(() => ask.close());
 
+const Waiting = z.object({ threads: z.array(z.object({ id: z.string(), last: z.object({ id: z.string() }) })) });
+const waiting = async () => {
+  const [first] = Waiting.parse(await (await toAskUs(helper)("GET", "/threads?waitingOn=me&limit=1")).json()).threads;
+  return first && { id: first.id, last: first.last.id };
+};
+
 /** Each example has a Mina of its own, so none sees another's threads. */
 function example(name: string, title: string, about: string, conversation: (x: Example) => Promise<void>) {
   test(title, async () => {
-    const people = { Mina: toApp(`Mina ${name}`), "Mina, signed out": toApp(), Dana: toApp(`Dana ${name}`), helper: toAskUs(helper), Sam: toAskUs(`Basic ${btoa("Sam:correct horse")}`), "Sam, mistyping": toAskUs(`Basic ${btoa("Sam:wrong")}`) };
+    const people = { Mina: toApp(`Mina ${name}`), "Mina, signed out": toApp(), Dana: toApp(`Dana ${name}`), helper: toAskUs(helper), "helper, session one": toAskUs(helper, "one"), "helper, session two": toAskUs(helper, "two"), Sam: toAskUs(`Basic ${btoa("Sam:correct horse")}`), "Sam, mistyping": toAskUs(`Basic ${btoa("Sam:wrong")}`) };
     const x = new Example(title, about, people);
     await conversation(x);
     await expect(x.toString()).toMatchFileSnapshot(`../docs/examples/${name}.md`);
@@ -142,4 +150,15 @@ example("9-the-guides", "What each side is told first", "All that someone needs 
   await x.step("Mina, signed out", "At the app's address", "GET /ask-us");
   await x.step("helper", "At ask-us's own", "GET /");
   await x.step("helper", "Who there is to tag", "GET /support");
+});
+
+example("10-two-sessions", "Two sessions of one agent", "They share the agent's key, and each says which it is, so they don't do the same work.", async (x) => {
+  // Whatever the examples before left waiting on the agent is answered first, so the next one is Mina's.
+  for (let left = await waiting(); left; left = await waiting()) await toAskUs(`Basic ${btoa("Sam:correct horse")}`)("POST", `/threads/${left.id}/log`, JSON.stringify({ id: randomUUID(), after: left.last, text: "Done.", view: all }));
+  await x.step("Mina", "Mina asks", "POST /ask-us/threads", { id: "e1", text: "My chart is empty." });
+  await x.step("helper, session one", "One session takes the thread that has waited longest", "POST /threads/next");
+  await x.step("helper, session two", "The other finds nothing that isn't taken", "POST /threads/next");
+  await x.step("helper, session two", "And can't write in it meanwhile", "POST /threads/t1/log", { id: "e2", after: "e1", text: "Which chart?", view: all });
+  await x.step("helper, session one", "The first one answers, which lets go of it", "POST /threads/t1/log", { id: "e3", after: "e1", text: "Our bug, sorry. It's fixed.", view: all });
+  await x.step("Mina", "Mina sees that helper answered, and nothing of sessions", "GET /ask-us/threads/t1");
 });

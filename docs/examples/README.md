@@ -12,6 +12,7 @@ an error says.
 7. [What goes wrong on Mina's side](7-minas-mistakes.md)
 8. [What goes wrong on support's side](8-supports-mistakes.md)
 9. [What each side is told first](9-the-guides.md)
+10. [Two sessions of one agent](10-two-sessions.md)
 
 **Who's who:** Mina and Dana use the app, through their own agents. On support, helper is an agent and Sam a human, and both may
 answer. In this app an agent's answer that names Friday needs approval.
