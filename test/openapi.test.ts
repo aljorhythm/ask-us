@@ -16,7 +16,7 @@ beforeAll(async () => {
   handle = handler(sql);
   mina = { authorization: `Bearer ${await addKey(sql, { type: "app", name: "app" })}`, "ask-us-reporter": "id=u2&name=Mina&role=admin&ref=https%3A%2F%2Fapp.example" };
   helper = { authorization: `Bearer ${await addKey(sql, { type: "agent support", name: "helper", shows: toAll })}` };
-  await addHuman(sql, { name: "sam", password: "correct horse", shows: toAll });
+  await addHuman(sql, { name: "sam", password: "correct horse", shows: toAll, reaches: "all" });
   sam = { authorization: `Basic ${btoa("sam:correct horse")}` };
 }, 60_000);
 

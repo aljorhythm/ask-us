@@ -172,6 +172,9 @@ test("the hosted app signs people in with GitHub, or as made-up people on a prev
   expect(["1", "2", "3", ""].map(preview.letIn)).toEqual([true, true, false, false]);
   expect(settings({ ...env, ...real, ASK_US_PEOPLE: "anyone" }).letIn("3")).toBe(true);
 
+  const helped = settings({ ...env, ...real, ASK_US_HELPERS: "3" });
+  expect([helped.helpers, helped.letIn("3"), helped.onSupport]).toEqual([["3"], true, ["1", "2"]]);
+
   expect(settings({ ...env, ...real }).masterKey).toBeUndefined();
   expect(settings({ ...env, ...real, ASK_US_MASTER_KEY: "theirs" }).masterKey).toBe("theirs");
 

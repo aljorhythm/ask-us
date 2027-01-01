@@ -6,10 +6,13 @@ import { Matcher } from "./entry.ts";
 import { Failure } from "./failure.ts";
 import type { Query } from "./sql.ts";
 
-const Row = z.object({ id: z.string(), type: z.enum(["app", "agent support", "human support"]), name: z.string(), shows: z.array(Matcher), secret: z.string() });
+const Row = z.object({ id: z.string(), type: z.enum(["app", "agent support", "human support"]), name: z.string(), shows: z.array(Matcher), reaches: z.enum(["all", "tagged"]), secret: z.string() });
 
 /** Whoever sends a request with credentials of their own: the app, or an actor on support. */
 export type Caller = Omit<z.infer<typeof Row>, "secret">;
+
+/** Every thread, or only those that ever waited on them by name. */
+export type Reaches = Caller["reaches"];
 
 /** All of support, and so not the reporter: what support shows its entries to until told otherwise. */
 export const support: Match[] = [{ type: "agent support" }, { type: "human support" }];
@@ -18,14 +21,14 @@ const newKey = () => `ask_us_${randomBytes(32).toString("base64url")}`;
 const taken = ["support", "reporter", "human", "me"];
 
 /** Adds the app or an agent, and gives back its key: once, since only a hash is kept. */
-export async function addKey(sql: Query, { type, name, shows = support }: { type: "app" | "agent support"; name: string; shows?: Match[] }): Promise<string> {
+export async function addKey(sql: Query, { type, name, shows = support, reaches = "all" }: { type: "app" | "agent support"; name: string; shows?: Match[]; reaches?: Reaches }): Promise<string> {
   const key = newKey();
-  await add(sql, { type, name, shows, secret: hashKey(key) });
+  await add(sql, { type, name, shows, reaches, secret: hashKey(key) });
   return key;
 }
 
-export async function addHuman(sql: Query, { name, password, shows = support }: { name: string; password: string; shows?: Match[] }): Promise<void> {
-  await add(sql, { type: "human support", name, shows, secret: await hashPassword(password) });
+export async function addHuman(sql: Query, { name, password, shows = support, reaches = "tagged" }: { name: string; password: string; shows?: Match[]; reaches?: Reaches }): Promise<void> {
+  await add(sql, { type: "human support", name, shows, reaches, secret: await hashPassword(password) });
 }
 
 /** Gives an agent a key, for the master key: a new agent, or the same one again, whose key before stops working. It may answer, so it's checked. */
@@ -34,7 +37,7 @@ export async function giveKey(sql: Query, name: string): Promise<string> {
   if (taken.includes(name)) throw new Failure("invalid", `Nobody can be named ${name}: it means something else already.`);
   const key = newKey();
   const given = await sql.query(
-    "INSERT INTO ask_us.callers (id, type, name, shows, secret) VALUES ($1, 'agent support', $2, $3, $4) ON CONFLICT (name) DO UPDATE SET secret = excluded.secret WHERE callers.type = 'agent support' RETURNING id",
+    "INSERT INTO ask_us.callers (id, type, name, shows, reaches, secret) VALUES ($1, 'agent support', $2, $3, 'all', $4) ON CONFLICT (name) DO UPDATE SET secret = excluded.secret WHERE callers.type = 'agent support' RETURNING id",
     [randomUUID(), name, JSON.stringify([...support, { type: "reporter" }]), hashKey(key)],
   );
   if (given.length === 0) throw new Failure("invalid", `${name} is someone else here, and not an agent. Use another name.`);
@@ -53,25 +56,32 @@ export function isMaster(masterKey: string, header: string | null): boolean {
   return scheme === "Bearer" && timingSafeEqual(Buffer.from(hashKey(value)), Buffer.from(hashKey(masterKey)));
 }
 
-/** A human on support whose sign-in is the app's: added the first time, with no password that would let them in any other way. */
-export async function humanOfTheApp(sql: Query, name: string): Promise<Caller> {
+/**
+ * A human on support whose sign-in is the app's: added the first time, with no password that would let them in any other way. What they reach
+ * is what the app says now. If it doesn't say, it's as it was, and someone new reaches what they're tagged in.
+ */
+export async function humanOfTheApp(sql: Query, name: string, reaches?: Reaches): Promise<Caller> {
   const theirs = () => find(sql, "type = 'human support' AND name = $1", name);
   const known = await theirs();
-  if (known) return known;
+  if (known && (reaches === undefined || known.reaches === reaches)) return known;
+  if (known && reaches) {
+    await sql.query("UPDATE ask_us.callers SET reaches = $2 WHERE id = $1", [known.id, reaches]);
+    return { ...known, reaches };
+  }
   try {
-    await add(sql, { type: "human support", name, shows: [...support, { type: "reporter" }], secret: nobody });
+    await add(sql, { type: "human support", name, shows: [...support, { type: "reporter" }], reaches: reaches ?? "tagged", secret: nobody });
   } catch (error) {
     // Two first requests at once: the other one added them.
     const added = await theirs();
     if (!added) throw error;
     return added;
   }
-  return humanOfTheApp(sql, name);
+  return humanOfTheApp(sql, name, reaches);
 }
 
 async function add(sql: Query, row: Omit<z.infer<typeof Row>, "id">): Promise<void> {
   if (taken.includes(row.name)) throw new Error(`Nobody can be named ${row.name}: it means something else already.`);
-  const added = await sql.query("INSERT INTO ask_us.callers (id, type, name, shows, secret) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (name) DO NOTHING RETURNING id", [randomUUID(), row.type, row.name, JSON.stringify(row.shows), row.secret]);
+  const added = await sql.query("INSERT INTO ask_us.callers (id, type, name, shows, reaches, secret) VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (name) DO NOTHING RETURNING id", [randomUUID(), row.type, row.name, JSON.stringify(row.shows), row.reaches, row.secret]);
   if (added.length === 0) throw new Error(`There is already someone named ${row.name}.`);
 }
 
@@ -92,7 +102,7 @@ async function find(sql: Query, where: string, value: string): Promise<Caller | 
   return rows[0] && caller(rows[0]);
 }
 
-const caller = ({ id, type, name, shows }: z.infer<typeof Row>): Caller => ({ id, type, name, shows });
+const caller = ({ id, type, name, shows, reaches }: z.infer<typeof Row>): Caller => ({ id, type, name, shows, reaches });
 
 // A key is long and random, so a plain hash is enough. A password isn't.
 const hashKey = (key: string) => createHash("sha256").update(key).digest("hex");

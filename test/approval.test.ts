@@ -28,8 +28,8 @@ beforeAll(async () => {
   app = `Bearer ${await addKey(sql, { type: "app", name: "app" })}`;
   helper = { authorization: `Bearer ${await addKey(sql, { type: "agent support", name: "helper", shows: toAll })}` };
   untrusted = { authorization: `Bearer ${await addKey(sql, { type: "agent support", name: "untrusted" })}` };
-  await addHuman(sql, { name: "sam", password: "correct horse", shows: toAll });
-  await addHuman(sql, { name: "kim", password: "correct horse" });
+  await addHuman(sql, { name: "sam", password: "correct horse", shows: toAll, reaches: "all" });
+  await addHuman(sql, { name: "kim", password: "correct horse", reaches: "all" });
   sam = { authorization: `Basic ${btoa("sam:correct horse")}` };
   kim = { authorization: `Basic ${btoa("kim:correct horse")}` };
 }, 60_000);

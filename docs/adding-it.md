@@ -103,10 +103,13 @@ On the same MCP server, for whoever of you is on support. Your app decides who t
 ```ts
 import { supportTools } from "ask-us/mcp";
 
-if (user.id === ownerId) supportTools(server, { as: makers.support({ name: "Sam" }) });
+if (user.id === ownerId) supportTools(server, { as: makers.support({ name: "Sam", reaches: "all" }) });
 ```
 
 `name` is who they are on support: how others there tag them, and what the person who asked sees. So give each of you a different one, and keep it.
+
+`reaches: "all"` is every thread, and someone has to have that. With `"tagged"`, which is what someone new gets if you leave it out, they see only the
+threads where they were tagged by name. They can be tagged once they've used one of these tools.
 
 It adds `support_inbox`, `support_note`, `support_answer` and `support_approve`. What your agent sends there, it sends as you, so let it ask you
 each time for the last two. Then ask your agent "is anything waiting for me?".

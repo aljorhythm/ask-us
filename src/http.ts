@@ -23,7 +23,7 @@ export type Options = {
 type Who = (request: Request) => Promise<Caller | undefined>;
 
 /** The app itself, when ask-us runs inside it: nothing else can call it there, so it needs no key. */
-export const theApp: Who = () => Promise.resolve({ id: "app", type: "app", name: "app", shows: [] });
+export const theApp: Who = () => Promise.resolve({ id: "app", type: "app", name: "app", shows: [], reaches: "all" });
 
 /** The whole API: a web-standard Request in, a Response out. `who` is calling is by their credentials, unless told otherwise. */
 export function handler(sql: Sql, options: Options = {}, who: Who = (request) => authorise(sql, request.headers.get("authorization"))): (request: Request) => Promise<Response> {
@@ -63,7 +63,7 @@ async function route(sql: Sql, request: Request, { check, masterKey }: Options, 
   if (!caller) throw new Failure("unknown_caller", "These credentials aren't known. Send a key, or a username and password.");
   const someone = identity(caller, request.headers.get("ask-us-reporter"));
 
-  if (at === "GET /threads") return answer(200, await listThreads(sql, someone.actor, parseFilter(url.searchParams, someone.actor)));
+  if (at === "GET /threads") return answer(200, await listThreads(sql, someone, parseFilter(url.searchParams, someone.actor)));
   if (at === "GET /support") return answer(200, { support: await listSupport(sql, someone.actor) });
   if (at === "POST /threads") return answer(201, { thread: await startThread(sql, onlyReporter(someone), parseEntry(await json(request), someone.actor)) });
   if (at === "DELETE /reporter") {
@@ -73,7 +73,7 @@ async function route(sql: Sql, request: Request, { check, masterKey }: Options, 
   const [, id = "", log] = /^\/threads\/([^/]+)(\/log)?$/.exec(url.pathname) ?? [];
   if ((request.method === "GET" && id && !log) || (request.method === "POST" && log)) {
     if (!z.uuid().safeParse(id).success) throw new Failure("not_found", "There is no such thread.");
-    if (!log) return answer(200, { thread: await readThread(sql, someone.actor, id) });
+    if (!log) return answer(200, { thread: await readThread(sql, someone, id) });
     return answer(201, await addEntry(sql, someone, id, parseEntry(await json(request), someone.actor), check));
   }
   throw new Failure("not_found", "There is no such call. GET / says which there are.");
@@ -83,7 +83,7 @@ async function route(sql: Sql, request: Request, { check, masterKey }: Options, 
 function identity(caller: Caller, header: string | null): Someone {
   if (caller.type !== "app") {
     if (header !== null) throw new Failure("invalid", "Ask-Us-Reporter is for the app's key only.");
-    return { actor: { identity: { provider: "ask-us", id: caller.id }, type: caller.type, name: caller.name }, shows: caller.shows };
+    return { actor: { identity: { provider: "ask-us", id: caller.id }, type: caller.type, name: caller.name }, shows: caller.shows, reaches: caller.reaches };
   }
   const reporter = new URLSearchParams(header ?? "");
   const [id, name, role, ref] = [reporter.get("id"), reporter.get("name"), reporter.get("role"), reporter.get("ref")];

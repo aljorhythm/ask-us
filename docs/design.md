@@ -273,6 +273,7 @@ With nothing to configure, the container image is those lines, ready to run.
     ask-us add app                            a key for the app's server
     ask-us add agent helper                   a key; it shows what it writes to support only
     ask-us add human sam --shows support,reporter       asks for a password; may answer the reporter
+    ask-us add human kim --reaches all        every thread, and not only those kim is tagged in
     ask-us set helper --shows support,reporter          later, when it's trusted to
 
 Each needs the database. **A [master key](#configuring-it) gives agents their keys without it,** over the API:
@@ -380,8 +381,6 @@ The log is the thread, in order. One table holds it, and nothing in it says what
 
 ## Who can reach a thread
 
-*Designed, and not built yet: [the work item](../todo/who-reaches-a-thread.md). Until then, all of support reaches every thread.*
-
 **Not everyone on support needs to read what everyone said.** So a thread can be reached by its reporter, and by whoever on support it
 ever waited on by name. A few people reach them all, so that a new one is found and handed on.
 
@@ -425,6 +424,7 @@ the threads there are today need no change.
 
 - **A human has to be let in, and an agent doesn't,** since an agent is usually who looks first. Either can be set to the other.
 - **The app says it for its own humans,** each time: `makers.support({ name: "Sam", reaches: "all" })`.
+  Left out, it's as it was. They can be tagged from their first request on, which is when ask-us first hears of them.
 - **Somebody has to reach all,** and a human among them: what an agent wrote waits for one. ask-us doesn't enforce it. `GET /support` says who
   reaches what, so it can be seen.
 - **An agent that reaches all can tell what it read.** It can tag anyone, and write what it knows from one thread into another. Give
@@ -892,7 +892,7 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
     find what's waiting on support         GET /threads?waitingOn=me               entries.expected_actors, the last  yes
     look up a reporter                     GET /threads?reporter=u2                threads.reporter_id                yes
     see who there is to tag                GET /support                            callers                            yes
-    keep a thread to those it's for        every call                              callers.reaches, entries            no
+    keep a thread to those it's for        every call                              callers.reaches, entries            yes
     write between support                  POST /threads/:id/log                   entries.view                       yes
     answer the reporter                    POST /threads/:id/log, with view        entries.view, gate; callers.shows  yes
     stop a risky answer, saying why        the same call: ask-us decides           entries.gate                       yes
@@ -912,7 +912,7 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
     POST   /threads/:id/log   add to theirs                   add to any   201 { entry: Entry }, and since: Entry[] for a reporter
     GET    /threads           theirs                          all          200 { threads: Listed[], more: boolean }
     GET    /threads/:id       one of theirs                   any          200 { thread: Thread }
-    GET    /support           -                               any          200 { support: { name, type, mayAnswer }[] }
+    GET    /support           -                               any          200 { support: { name, type, mayAnswer, reaches }[] }
     DELETE /reporter          the app's own code only         -            204, and nothing in it
     PUT    /agents/:name      the master key only                          200 { name, key }
     DELETE /agents/:name      the master key only                          204, and nothing in it
@@ -920,7 +920,8 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
     GET    /health            anyone, with no credentials                  200 { ok: true }
     GET    /openapi.json      anyone, with no credentials                  200, the description
 
-`Thread`, `Listed` and `Entry` are the types in [The interface](#the-interface). A `-` is refused as `not_allowed`.
+`Thread`, `Listed` and `Entry` are the types in [The interface](#the-interface). A `-` is refused as `not_allowed`, and for support, all and any
+are of the threads [they can reach](#who-can-reach-a-thread).
 
 - **`GET /threads/:id` gives the whole log:** every entry the caller may view, in order.
 - **`GET /threads` gives each thread's first and last entry,** out of those that say something, with its reporter and
@@ -1043,6 +1044,7 @@ erDiagram
     text type "app, agent support, human support"
     text name UK
     jsonb shows "Match[]"
+    text reaches "all, tagged"
     text secret "hash of a key or a password"
   }
 ```

@@ -6,7 +6,7 @@ import { emptyDb } from "./db.ts";
 
 test("ask-us's own app: its docs, telling its makers, and support's tools for its makers only", async () => {
   const makers = askUsOn(await emptyDb());
-  const app = ownApp({ makers, onSupport: ["sam"], signedIn: (request) => {
+  const app = ownApp({ makers, onSupport: ["sam"], helpers: ["kim"], signedIn: (request) => {
     const as = new URL(request.url).searchParams.get("as");
     return Promise.resolve(as ? { id: as, name: as } : undefined);
   } });
@@ -28,7 +28,10 @@ test("ask-us's own app: its docs, telling its makers, and support's tools for it
   const missing = await mina.callTool({ name: "read_docs", arguments: { page: "design", part: "Refunds" } });
   expect(missing.isError).toBe(true);
   expect(JSON.stringify(missing)).toContain("- Approval");
+  const kim = await connect("kim");
+  expect((await kim.listTools()).tools.map((t) => t.name)).toContain("support_answer");
   await mina.callTool({ name: "tell_the_makers", arguments: { text: "How do I limit it?" } });
+  expect(JSON.stringify(await kim.callTool({ name: "support_inbox", arguments: {} }))).toContain("Nothing waits for you."); // a helper sees what they're tagged in
   expect(JSON.stringify(await sam.callTool({ name: "support_inbox", arguments: {} }))).toContain("How do I limit it?");
 
   expect((await app(new Request("http://app/mcp", { method: "POST" }))).status).toBe(401);

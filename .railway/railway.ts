@@ -35,6 +35,7 @@ export default defineRailway((ctx) => {
         : {
             APP_URL: "https://web-preview-ef3dac42.up.railway.app",
             ASK_US_MAKERS: "sam",
+            ASK_US_HELPERS: "kim", // on support too, where they're tagged by name
             ASK_US_PEOPLE: "mina",
             PREVIEW_PASSWORD: preserve(),
           }),

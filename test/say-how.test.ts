@@ -18,7 +18,7 @@ beforeAll(async () => {
   const sql = await testDb();
   handle = handler(sql);
   mina = { authorization: `Bearer ${await addKey(sql, { type: "app", name: "app" })}`, "ask-us-reporter": "id=u2&name=Mina" };
-  await addHuman(sql, { name: "sam", password: "correct horse", shows: [...support, { type: "reporter" }] });
+  await addHuman(sql, { name: "sam", password: "correct horse", shows: [...support, { type: "reporter" }], reaches: "all" });
 }, 60_000);
 
 const ask = (headers: Record<string, string>, method: string, path: string, body?: string) => handle(new Request(`http://ask-us.test${path}`, { method, headers, ...(body === undefined ? {} : { body }) }));
