@@ -20,6 +20,14 @@ test("ask-us's own app: its docs, telling its makers, and support's tools for it
   expect((await sam.listTools()).tools.map((t) => t.name)).toContain("support_approve");
 
   expect(JSON.stringify(await mina.callTool({ name: "read_docs", arguments: { page: "adding_it" } }))).toContain("createAskUs");
+  const read = async (args: Record<string, unknown>) => JSON.stringify(await mina.callTool({ name: "read_docs", arguments: args }));
+  const design = await read({ page: "design" });
+  expect(design).toContain("- Approval");
+  expect(design.length).toBeLessThan(4000); // the page is over 60,000, and agents are shown only the start of an answer that long
+  expect(await read({ page: "design", part: "The check" })).toContain("### The check");
+  const missing = await mina.callTool({ name: "read_docs", arguments: { page: "design", part: "Refunds" } });
+  expect(missing.isError).toBe(true);
+  expect(JSON.stringify(missing)).toContain("- Approval");
   await mina.callTool({ name: "tell_the_makers", arguments: { text: "How do I limit it?" } });
   expect(JSON.stringify(await sam.callTool({ name: "support_inbox", arguments: {} }))).toContain("How do I limit it?");
 
