@@ -11,7 +11,7 @@ const Actor = z.object({
   ref: z.string().optional(),
 });
 const Entry = z.object({
-  id: z.string(),
+  id: z.uuid(),
   at: z.coerce.date(),
   actor: Actor,
   text: z.string().optional(),
@@ -19,8 +19,8 @@ const Entry = z.object({
   data: z.record(z.string(), z.unknown()).optional(),
   to: z.array(z.string()).optional(),
 });
-const Listed = z.object({ id: z.string(), news: z.boolean(), messages: z.number(), first: Entry, last: Entry });
-const Thread = z.object({ id: z.string(), news: z.boolean(), log: z.array(Entry) });
+const Listed = z.object({ id: z.uuid(), news: z.boolean(), messages: z.number(), first: Entry, last: Entry });
+const Thread = z.object({ id: z.uuid(), news: z.boolean(), log: z.array(Entry) });
 
 /** An entry, as the reporter is sent it. `to` is on their own: who has it. */
 export type Entry = z.infer<typeof Entry>;
@@ -40,6 +40,14 @@ export type Message = {
   to?: string[];
 };
 
+// What an app passes in, which in JavaScript can be anything. An id that isn't one never becomes part of an address.
+const Id = z.uuid();
+const Message = z.strictObject({
+  id: Id.optional(), thread: Id.optional(), text: z.string().optional(), refs: z.array(z.object({ kind: z.string(), ref: z.string() })).optional(),
+  data: z.record(z.string(), z.unknown()).optional(), to: z.array(z.string()).optional(),
+});
+const unusable = (what: string, error: z.ZodError): Failed => ({ ok: false, code: "invalid", message: `${what} ${error.issues.map(({ path, message }) => [path.join("."), message].filter(Boolean).join(": ")).join(". ")}` });
+
 export type Failed = { ok: false; code: string; message: string; retryAt?: Date };
 export type Result<T> = { ok: true; value: T } | Failed;
 
@@ -53,9 +61,12 @@ export function askUs(copy: Copy) {
       const call = <T>(method: string, path: string, answer: (body: unknown) => T, body?: object) => twice(() => once(copy, reporter, method, path, answer, body));
       return {
         /** Starts a thread, or adds to one. `since` is what the others wrote since their message before: they may not have read it. */
-        send({ id = randomUUID(), thread, ...said }: Message): Promise<Result<{ thread: string; entry: Entry; since: Entry[] }>> {
+        async send(message: Message): Promise<Result<{ thread: string; entry: Entry; since: Entry[] }>> {
+          const { data, error } = Message.safeParse(message);
+          if (error) return unusable("Nothing was sent: the app gave something that can't be.", error);
+          const { id = randomUUID(), thread, ...said } = data;
           const body = { id, ...said };
-          if (thread !== undefined) return call("POST", `/threads/${encodeURIComponent(thread)}/log`, (kept) => ({ thread, ...z.object({ entry: Entry, since: z.array(Entry) }).parse(kept) }), body);
+          if (thread !== undefined) return call("POST", `/threads/${thread}/log`, (kept) => ({ thread, ...z.object({ entry: Entry, since: z.array(Entry) }).parse(kept) }), body);
           return call("POST", "/threads", (kept) => {
             const started = z.object({ thread: Thread }).parse(kept).thread;
             return { thread: started.id, entry: Entry.parse(started.log.find((e) => e.id === id)), since: [] };
@@ -66,8 +77,10 @@ export function askUs(copy: Copy) {
           return call("GET", `/threads?sortBy=latestLastLog${news ? "&news=true" : ""}`, (body) => z.object({ threads: z.array(Listed) }).parse(body).threads);
         },
         /** One of theirs, with its whole log. */
-        thread(id: string): Promise<Result<Thread>> {
-          return call("GET", `/threads/${encodeURIComponent(id)}`, (body) => z.object({ thread: Thread }).parse(body).thread);
+        async thread(given: string): Promise<Result<Thread>> {
+          const { data: id, error } = Id.safeParse(given);
+          if (error) return unusable("That isn't a thread's id.", error);
+          return call("GET", `/threads/${id}`, (body) => z.object({ thread: Thread }).parse(body).thread);
         },
         /** Deletes everything of theirs. */
         forget(): Promise<Result<undefined>> {

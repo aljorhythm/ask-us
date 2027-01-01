@@ -108,7 +108,7 @@ describe("the client", () => {
     const nonsense = await standIn((_, response) => { response.end("<html>"); });
     for (const bad of ["http://localhost:1", nonsense.url, "not an address"]) {
       const mina = askUs({ url: bad, key }).for({ id: user });
-      for (const result of [await mina.send({ text: "x" }), await mina.threads(), await mina.thread("t"), await mina.forget()]) expect(result).toMatchObject({ ok: false, code: "unreachable" });
+      for (const result of [await mina.send({ text: "x" }), await mina.threads(), await mina.thread(randomUUID()), await mina.forget()]) expect(result).toMatchObject({ ok: false, code: "unreachable" });
     }
     nonsense.close();
   });

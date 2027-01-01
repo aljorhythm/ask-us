@@ -117,8 +117,8 @@ test("the app says it for its own humans, each time, and someone new reaches wha
 
 test("whoever was on support before this came reaches all: nobody loses what they had", async () => {
   // As the version before this one adds someone, which is also how it left them.
-  await sql.query("INSERT INTO ask_us.callers (id, type, name, shows, secret) SELECT 'before', type, 'Before', shows, secret FROM ask_us.callers WHERE name = 'Kim'");
+  await sql.query("INSERT INTO ask_us.callers (id, type, name, shows, secret) SELECT '00000000-0000-4000-8000-000000000001', type, 'Before', shows, secret FROM ask_us.callers WHERE name = 'Kim'");
   const { thread } = await started();
   expect((await call(human("Before"), `/threads/${thread}`)).status).toBe(200);
-  await sql.query("DELETE FROM ask_us.callers WHERE id = 'before'");
+  await sql.query("DELETE FROM ask_us.callers WHERE name = 'Before'");
 });

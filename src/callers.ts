@@ -7,7 +7,7 @@ import { Failure } from "./failure.ts";
 import type { MasterKey } from "./setting.ts";
 import type { Query } from "./sql.ts";
 
-const Row = z.object({ id: z.string(), type: z.enum(["app", "agent support", "human support"]), name: z.string(), shows: z.array(Matcher), reaches: z.enum(["all", "tagged"]), secret: z.string() });
+const Row = z.object({ id: z.uuid(), type: z.enum(["app", "agent support", "human support"]), name: z.string(), shows: z.array(Matcher), reaches: z.enum(["all", "tagged"]), secret: z.string() });
 
 /** Whoever sends a request with credentials of their own: the app, or an actor on support. */
 export type Caller = Omit<z.infer<typeof Row>, "secret">;

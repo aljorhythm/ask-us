@@ -69,7 +69,7 @@ export const StoredActor = z.object({
 
 /** An entry as it's kept. */
 export const Entry = z.object({
-  id: z.string(),
+  id: z.uuid(),
   at: z.coerce.date(),
   actor: StoredActor,
   view: z.array(Matcher),
@@ -78,7 +78,7 @@ export const Entry = z.object({
   /** On an answer: whether it went out by itself. If not, it needs approval. */
   gate: z.object({ passed: z.boolean(), why: z.string().optional() }).nullable(),
   /** The answer that this one approves. */
-  release: z.string().nullable(),
+  release: z.uuid().nullable(),
   text: z.string().nullable(),
   refs: z.array(Ref).nullable(),
   data: z.record(z.string(), z.unknown()).nullable(),

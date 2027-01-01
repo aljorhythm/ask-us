@@ -9,7 +9,7 @@ export type SupportOptions = {
 
 const Actor = z.object({ type: z.enum(["reporter", "agent support", "human support"]), name: z.string().optional(), identity: z.object({ id: z.string() }) });
 const Entry = z.object({
-  id: z.string(),
+  id: z.uuid(),
   at: z.coerce.date(),
   actor: Actor,
   view: z.array(z.object({ type: z.string() })),
@@ -18,11 +18,11 @@ const Entry = z.object({
   data: z.record(z.string(), z.unknown()).optional(),
   to: z.array(z.string()).optional(),
   approval: z.object({ why: z.string().optional(), by: z.string().optional() }).optional(),
-  approves: z.object({ id: z.string() }).optional(),
+  approves: z.object({ id: z.uuid() }).optional(),
 });
 type Entry = z.infer<typeof Entry>;
-const Whole = z.object({ id: z.string(), reporter: Actor, waitingOn: z.array(z.string()), needsApproval: z.array(Entry), log: z.array(Entry) });
-const Listed = z.object({ id: z.string(), reporter: Actor, needsApproval: z.array(Entry), messages: z.number(), first: Entry, last: Entry });
+const Whole = z.object({ id: z.uuid(), reporter: Actor, waitingOn: z.array(z.string()), needsApproval: z.array(Entry), log: z.array(Entry) });
+const Listed = z.object({ id: z.uuid(), reporter: Actor, needsApproval: z.array(Entry), messages: z.number(), first: Entry, last: Entry });
 const Refusal = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
 const thread = z.string().describe("The thread, from support_inbox.");
