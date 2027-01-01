@@ -25,7 +25,7 @@ beforeAll(async () => {
   toAskUs = (authorization) => (method, path, body) => fetch(url + path, { ...init(method, body), headers: authorization ? { authorization } : {} });
   toApp = (id) => {
     const proxy = askUsProxy({ url, key, reporter: () => (id === undefined ? undefined : { id, name: id.split(" ")[0] ?? id }) });
-    return (method, path, body) => proxy(new Request(`https://app.example${path}`, init(method, body)));
+    return (method, path, body) => proxy(new Request(`https://app.example${path}`, { ...init(method, body), headers: body === undefined ? {} : { "content-type": "application/json" } }));
   };
 }, 60_000);
 afterAll(() => ask.close());

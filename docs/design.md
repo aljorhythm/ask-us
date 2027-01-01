@@ -190,12 +190,13 @@ sequenceDiagram
 
 - **It adds two things, the app's key and the reporter,** and takes out the person's sign-in and anything the request
   claims about who it is. ask-us never sees the app's cookies or tokens.
+- **Another site can't write as them.** The proxy takes only `application/json`, which a form on another site can't send.
 - **Its own address says how to use it,** to whoever asks: `GET /ask-us` answers with the four calls and an example of each, as
   text. So an agent needs only the address and the person's sign-in.
 - **It passes on four calls:** start a thread, add to one, list their own, and read one. Deleting a reporter isn't one of them:
   the app does that itself. Anything else is a 404.
 - **It is for reporters.** Support has [tools of its own](#support-through-the-app-too), or uses the API with its credentials.
-- **It answers for itself in three cases:** 401 when nobody is signed in, 413 over 64 KB, and 502 `unreachable` when ask-us
+- **It answers for itself in four cases:** 401 when nobody is signed in, 413 over 64 KB, 415 when it isn't JSON, and 502 `unreachable` when ask-us
   doesn't answer within 10 seconds.
 - **It has no other logic,** so an app in another language does the same with a few lines of its own.
 - **ask-us needs no public address** for this: the app's proxy is what reaches it.
