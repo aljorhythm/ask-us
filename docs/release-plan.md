@@ -1,13 +1,13 @@
 # The release plan: licence, publishing, telling people
 
 How ask-us gets to be something a stranger adds to their app. The steps left are in
-[todo/first-release.md](../todo/first-release.md). The repository is public. The package isn't published.
+[todo/first-release.md](../todo/first-release.md). The repository is public, and the first version is ready to publish.
 
 ## What it's for
 
 - **Apps use it, and their makers hear what was missing.** That is the goal. Stars and downloads only hint at it.
 - **It stays cheap to look after.** One person maintains it, with agents.
-- **It is used for real before strangers are told about it.** Being public isn't telling anyone.
+- **It is used for real before strangers are told about it.** Being public, or on npm, isn't telling anyone.
 
 ## Free, or a hosted version to sell
 
@@ -64,8 +64,11 @@ reported in private.
   says what it does next to it.
 - **The first version is `0.1.0`.** Before `1.0.0`, a minor version may break something, and its notes say what.
 - **The first publish is by hand,** by the owner, with two-factor sign-in, since a package's settings are where a workflow is allowed in.
+- **It's published before an app uses it for real,** and not after: an app then installs a version by its number, where it had to keep a copy of the package
+  in its own repository. The owner, on 2027-01-01: "we have to prioritise npm publish".
 - **After that, a workflow publishes,** with npm's [trusted publishing](https://docs.npmjs.com/trusted-publishers): no token to keep or leak. It needs npm
   11.5.1 and `repository.url` in `package.json` to match the repository exactly. Then the package is set to refuse tokens.
+  It's allowed in on the day of the second release: npm drops a permission that publishes nothing within two days.
 - **Provenance comes with it,** the proof of which commit a package was built from, but only from a public repository. So the repository goes public first.
 - **A release is a version tag,** which the owner asks for. Merging alone doesn't publish: whoever installed it has to read what changed.
 

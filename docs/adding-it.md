@@ -14,27 +14,9 @@ flowchart LR
 
 The numbers are the steps below.
 
-ask-us isn't on npm yet. Until then it installs from git:
-
 ```bash
-npm install github:aljorhythm/ask-us
+npm install ask-us
 ```
-
-**Where your app is built has no git,** such as a small container image? Keep the package in your repository, as a file:
-
-```bash
-npm pack github:aljorhythm/ask-us --pack-destination vendor      # where you have git: writes vendor/ask-us-0.0.0.tgz
-npm install ./vendor/ask-us-0.0.0.tgz                            # and commit both: the lockfile has the file's hash
-```
-
-- **A container image** copies `vendor/` before it installs.
-- **pnpm 11 refuses it everywhere but on the computer that wrote the lockfile,** so it works for you and fails in CI: it can't tell the age of a
-  package that was never on npm. Name this one version in `pnpm-workspace.yaml`:
-
-  ```yaml
-  minimumReleaseAgeExclude:
-    - ask-us@0.0.0
-  ```
 
 ## 1. Start it, inside your server
 

@@ -1,8 +1,21 @@
 {
   "name": "ask-us",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "description": "Your users' agents can tell you what your app is missing, and bring your answer back.",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "ai-agents",
+    "feedback",
+    "support",
+    "human-in-the-loop",
+    "postgres"
+  ],
+  "homepage": "https://github.com/aljorhythm/ask-us#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aljorhythm/ask-us.git"
+  },
   "license": "MIT",
   "type": "module",
   "exports": {
@@ -28,7 +41,7 @@
     }
   },
   "bin": {
-    "ask-us": "./dist/cli.js"
+    "ask-us": "dist/cli.js"
   },
   "files": [
     "dist"

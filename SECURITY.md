@@ -19,7 +19,7 @@ let it do more than that agent was allowed to.
 
 ## Which versions get fixes
 
-The latest one only. Until the first release on npm, that's `main`.
+The latest one on npm only.
 
 ## Trying things out
 
