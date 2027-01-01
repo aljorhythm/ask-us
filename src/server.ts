@@ -4,6 +4,7 @@ import pg from "pg";
 import { humanOfTheApp, type Reaches } from "./callers.ts";
 import { handler, theApp, type Options } from "./http.ts";
 import { migrate } from "./migrate.ts";
+import { Database, setting } from "./setting.ts";
 import { poolSql, type Sql } from "./sql.ts";
 
 /**
@@ -11,7 +12,7 @@ import { poolSql, type Sql } from "./sql.ts";
  * it to `askUs`, `askUsProxy` or `askUsMcp` in place of an address and a key. `listen` runs it as a server of its own instead.
  */
 export function createAskUs({ database, ...options }: { database: string } & Options) {
-  return askUsOn(poolSql(new pg.Pool({ connectionString: database })), options);
+  return askUsOn(poolSql(new pg.Pool({ connectionString: setting("database", Database, database) })), options);
 }
 
 export function askUsOn(sql: Sql, options: Options = {}) {

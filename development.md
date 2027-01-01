@@ -18,6 +18,7 @@ src/entry.ts          an entry: what may be sent, what is kept, and what each re
 src/expected.ts       who a thread waits on after an entry
 src/check.ts          asks the app's check about an agent's answer, and holds when in doubt
 src/store.ts          threads and their logs: starting, adding, reading, listing, deleting
+src/setting.ts         what the environment and an app's code set, parsed when it starts
 src/callers.ts        the app and support: their keys and passwords, and whose a request's are
 src/http.ts           the API: a Request in, a Response out
 src/guide.ts          what each side is told at its address, in short

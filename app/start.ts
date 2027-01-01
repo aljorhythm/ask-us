@@ -6,6 +6,7 @@ import { add } from "../src/add.ts";
 import { pgliteSql } from "../src/pglite.ts";
 import { migrate } from "../src/migrate.ts";
 import { askUsOn, listen } from "../src/server.ts";
+import { List, Port, setting } from "../src/setting.ts";
 import { ownApp } from "./app.ts";
 
 const folder = fileURLToPath(new URL("../data", import.meta.url));
@@ -18,13 +19,13 @@ if (command === "agent" && name) {
   console.log(await add(sql, ["agent", name, "--shows", "support,reporter"], () => Promise.reject(new Error("no password"))));
   await sql.close();
 } else {
-  const onSupport = (process.env.ASK_US_MAKERS ?? "sam").split(",");
+  const onSupport = setting("ASK_US_MAKERS", List, process.env.ASK_US_MAKERS ?? "sam");
   const makers = askUsOn(sql);
   const signedIn = (request: Request) => {
     const as = new URL(request.url).searchParams.get("as");
     return Promise.resolve(as ? { id: as, name: as } : undefined);
   };
-  const port = Number(process.env.PORT ?? 3000);
+  const port = setting("PORT", Port, process.env.PORT);
   const at = `http://localhost:${String(port)}`;
   const { close } = await listen(ownApp({ makers, onSupport, signedIn, mcp: `${at}/mcp?as=mina`, open: true }), port, "127.0.0.1");
   console.log(`ask-us's own app, on this computer only. What is said is kept in data/.

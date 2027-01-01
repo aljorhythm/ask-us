@@ -3,6 +3,7 @@ import { authorise, giveKey, isMaster, takeKey, type Caller } from "./callers.ts
 import type { Check } from "./check.ts";
 import { parseEntry, ThreadId } from "./entry.ts";
 import { Failure } from "./failure.ts";
+import { MasterKey, setting } from "./setting.ts";
 import { parseFilter } from "./filter.ts";
 import { supportGuide } from "./guide.ts";
 import { description } from "./openapi.ts";
@@ -26,10 +27,10 @@ export const theApp: Who = () => Promise.resolve({ id: "app", type: "app", name:
 
 /** The whole API: a web-standard Request in, a Response out. `who` is calling is by their credentials, unless told otherwise. */
 export function handler(sql: Sql, options: Options = {}, who: Who = (request) => authorise(sql, request.headers.get("authorization"))): (request: Request) => Promise<Response> {
-  if (options.masterKey !== undefined && !/^\S{32,}$/.test(options.masterKey)) throw new Error("The master key needs at least 32 characters and no spaces: openssl rand -hex 32 makes one.");
+  const masterKey = setting("masterKey", MasterKey.optional(), options.masterKey);
   return async (request) => {
     try {
-      return await route(sql, request, options, who);
+      return await route(sql, request, options.check, masterKey, who);
     } catch (error) {
       if (error instanceof Failure) return failed(error);
       // Its name and where, and not its message: that can hold what someone wrote.
@@ -39,7 +40,7 @@ export function handler(sql: Sql, options: Options = {}, who: Who = (request) =>
   };
 }
 
-async function route(sql: Sql, request: Request, { check, masterKey }: Options, who: Who): Promise<Response> {
+async function route(sql: Sql, request: Request, check: Check | undefined, masterKey: MasterKey | undefined, who: Who): Promise<Response> {
   const url = new URL(request.url);
   const at = `${request.method} ${url.pathname}`;
   if (at === "GET /health") {

@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Match } from "./actor.ts";
 import { Matcher } from "./entry.ts";
 import { Failure } from "./failure.ts";
+import type { MasterKey } from "./setting.ts";
 import type { Query } from "./sql.ts";
 
 const Row = z.object({ id: z.string(), type: z.enum(["app", "agent support", "human support"]), name: z.string(), shows: z.array(Matcher), reaches: z.enum(["all", "tagged"]), secret: z.string() });
@@ -51,7 +52,7 @@ export async function takeKey(sql: Query, name: string): Promise<void> {
 }
 
 /** Whether a request has the master key. Hashed first, so the two are as long as each other and comparing them says nothing. */
-export function isMaster(masterKey: string, header: string | null): boolean {
+export function isMaster(masterKey: MasterKey, header: string | null): boolean {
   const [scheme, value = ""] = (header ?? "").split(" ");
   return scheme === "Bearer" && timingSafeEqual(Buffer.from(hashKey(value)), Buffer.from(hashKey(masterKey)));
 }

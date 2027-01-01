@@ -1,17 +1,17 @@
 import { z } from "zod";
 import { github } from "./github.ts";
+import { Database, List, Port } from "../src/setting.ts";
 import type { Provider } from "./sign-in.ts";
 import { standIn } from "./stand-in.ts";
 
-const ids = z.string().default("").transform((list) => list.split(",").map((id) => id.trim()).filter(Boolean));
 const Settings = z.object({
-  DATABASE_URL: z.string().min(1),
+  DATABASE_URL: Database,
   APP_URL: z.url().transform((url) => new URL(url).origin),
-  PORT: z.coerce.number().default(3000),
+  PORT: Port,
   ASK_US_COMMIT: z.string().default("unknown"),
-  ASK_US_MAKERS: ids,
-  ASK_US_HELPERS: ids,
-  ASK_US_PEOPLE: ids,
+  ASK_US_MAKERS: List,
+  ASK_US_HELPERS: List,
+  ASK_US_PEOPLE: List,
   ASK_US_MASTER_KEY: z.string().optional(),
 });
 const WithGitHub = z.object({ GITHUB_CLIENT_ID: z.string().min(1), GITHUB_CLIENT_SECRET: z.string().min(1) });
