@@ -8,6 +8,22 @@ ask-us isn't on npm yet. Until then it installs from git, which needs access to 
 npm install github:aljorhythm/ask-us
 ```
 
+**Where your app is built can't read this repository,** such as CI or a container image? Keep the package in yours, as a file:
+
+```bash
+npm pack github:aljorhythm/ask-us --pack-destination vendor      # where you have access: writes vendor/ask-us-0.0.0.tgz
+npm install ./vendor/ask-us-0.0.0.tgz                            # and commit both: the lockfile has the file's hash
+```
+
+- **A container image** copies `vendor/` before it installs.
+- **pnpm 11 refuses it everywhere but on the computer that wrote the lockfile,** so it works for you and fails in CI: it can't tell the age of a
+  package that was never on npm. Name this one version in `pnpm-workspace.yaml`:
+
+  ```yaml
+  minimumReleaseAgeExclude:
+    - ask-us@0.0.0
+  ```
+
 ## 1. Start it, inside your server
 
 ```ts
@@ -104,6 +120,16 @@ It deletes their threads with everything in them, support's answers and notes to
 it first and delete the user only when `ok` is true. Calling it again does no harm. End their sessions before it: a message sent after it
 starts a new thread.
 
+## 6. Tell people, before it's on
+
+ask-us shows people nothing itself, so what they're told is yours to write:
+
+- **Where they let an agent in,** such as your consent page: that it can write to the people who make your app when they say so, and read them the
+  answers.
+- **An agent that was let in before you said that** wasn't given it. Leave `feedbackTools` out for it until the person agrees: a scope of its own
+  tells the two apart.
+- **Your privacy page:** what they send is kept, with the id, name, role and link you give with it, until you call `forget()`. Whoever is on
+  support reads it, and so do the agents there.
 
 ## Your own code can use it too
 
