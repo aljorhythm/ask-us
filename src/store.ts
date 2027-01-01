@@ -3,7 +3,7 @@ import { z } from "zod";
 import { covers, matchesAny, sameIdentity, type Actor, type Match, type Tagged } from "./actor.ts";
 import { support, type Reaches } from "./callers.ts";
 import { verdict, type Check, type Verdict } from "./check.ts";
-import { Entry, Expected, Matcher, sent, shown, Thread, turn, type NewEntry } from "./entry.ts";
+import { Entry, Expected, Matcher, sent, shown, Thread, ThreadId, turn, type NewEntry } from "./entry.ts";
 import { Failure } from "./failure.ts";
 import type { Filter } from "./filter.ts";
 import { expectedAfter, support as all } from "./expected.ts";
@@ -15,44 +15,51 @@ const everyone: Match[] = [reporter, ...support];
 /** Someone reading or writing, and what they may do now. */
 export type Someone = { actor: Actor; shows: Match[]; /** Support's only. */ reaches?: Reaches };
 
+/**
+ * A thread that someone was let into. Only `reach` makes one, and nothing here reads or writes a thread without it, so the question of who may
+ * can't be forgotten.
+ */
+const Reached = Thread.brand<"Reached">();
+type Reached = z.infer<typeof Reached>;
+
 export async function startThread(sql: Sql, reporter: Someone, entry: NewEntry) {
   return sql.transaction(async (tx) => {
     // Two retries at once: the second waits here, then finds the first's thread.
     await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [entry.id]);
     const again = await earlier(tx, reporter.actor, entry);
-    if (again) return whole(tx, reporter, again.thread);
-    const id = randomUUID();
+    if (again) return whole(tx, reporter, await reach(tx, reporter, again.thread));
+    const id = ThreadId.parse(randomUUID());
     await tx.query("INSERT INTO ask_us.threads (id, reporter_id, reporter) VALUES ($1, $2, $3)", [id, reporter.actor.identity.id, JSON.stringify(reporter.actor)]);
-    await append(tx, reporter, id, [], entry);
-    return whole(tx, reporter, id);
+    const thread = await reach(tx, reporter, id);
+    await append(tx, reporter, thread, [], entry);
+    return whole(tx, reporter, thread);
   });
 }
 
-export async function addEntry(sql: Sql, writer: Someone, threadId: string, entry: NewEntry, check?: Check) {
+export async function addEntry(sql: Sql, writer: Someone, id: ThreadId, entry: NewEntry, check?: Check) {
   // Before the thread is locked, since it can take a while. What is added meanwhile is found below, by `after`.
-  const checked = check && (await ask(sql, writer, threadId, entry, check));
+  const checked = check && (await ask(sql, writer, id, entry, check));
   return sql.transaction(async (tx) => {
-    await reach(tx, writer, threadId, "FOR UPDATE"); // one writer at a time, so entries have one order
-    const again = await earlier(tx, writer.actor, entry, threadId);
-    const log = await readLog(tx, threadId);
-    const kept = again?.entry ?? (await append(tx, writer, threadId, log, entry, checked));
+    const thread = await reach(tx, writer, id, "FOR UPDATE"); // one writer at a time, so entries have one order
+    const again = await earlier(tx, writer.actor, entry, thread);
+    const log = await readLog(tx, thread);
+    const kept = again?.entry ?? (await append(tx, writer, thread, log, entry, checked));
     return { entry: sent(kept, writer.actor, log.filter(canView(writer.actor))), ...(writer.actor.type === "reporter" && { since: sinceTheirs(writer.actor, log, kept) }) };
   });
 }
 
 /** What the check says of an agent's answer, if it needs one. */
-async function ask(sql: Query, writer: Someone, threadId: string, entry: NewEntry, check: Check): Promise<Verdict | undefined> {
-  const { reporter } = await reach(sql, writer, threadId);
-  if (await earlier(sql, writer.actor, entry, threadId)) return undefined;
-  const log = await readLog(sql, threadId);
+async function ask(sql: Query, writer: Someone, id: ThreadId, entry: NewEntry, check: Check): Promise<Verdict | undefined> {
+  const thread = await reach(sql, writer, id);
+  if (await earlier(sql, writer.actor, entry, thread)) return undefined;
+  const log = await readLog(sql, thread);
   if (!decide(writer, log, entry, await tagged(sql, writer.actor, log, entry)).unchecked) return undefined;
-  const { id, text, refs, data } = entry;
-  return verdict(check, { id, actor: writer.actor, text, refs, data }, { id: threadId, reporter, log: log.map((e) => shown(e, log)) });
+  const { text, refs, data } = entry;
+  return verdict(check, { id: entry.id, actor: writer.actor, text, refs, data }, { id: thread.id, reporter: thread.reporter, log: log.map((e) => shown(e, log)) });
 }
 
-export async function readThread(sql: Query, reader: Someone, id: string) {
-  await reach(sql, reader, id);
-  return whole(sql, reader, id);
+export async function readThread(sql: Query, reader: Someone, id: ThreadId) {
+  return whole(sql, reader, await reach(sql, reader, id));
 }
 
 /** Threads with the first and last entry their reader can view that says something, by the time of the last, and whether there are more. */
@@ -105,8 +112,8 @@ const everWaitedOn = (thread: string, whom: string) => `EXISTS (SELECT 1 FROM as
 const byName = ({ identity }: Actor) => JSON.stringify([{ identity }]);
 
 /** The thread, if they can reach it. One that they can't answers the same as one that isn't there. */
-async function reach(sql: Query, { actor: who, reaches }: Someone, id: string, lock = ""): Promise<Thread> {
-  const rows = z.array(Thread).parse(await sql.query(`SELECT id, reporter FROM ask_us.threads WHERE id = $1 ${lock}`, [id]));
+async function reach(sql: Query, { actor: who, reaches }: Someone, id: ThreadId, lock: "" | "FOR UPDATE" = ""): Promise<Reached> {
+  const rows = z.array(Reached).parse(await sql.query(`SELECT id, reporter FROM ask_us.threads WHERE id = $1 ${lock}`, [id]));
   const thread = rows[0];
   const theirs = async () => (who.type === "reporter" ? thread && sameIdentity(thread.reporter.identity, who.identity) : reaches === "all" || (await sql.query(`SELECT 1 WHERE ${everWaitedOn("$1", "$2")}`, [id, byName(who)])).length > 0);
   if (!thread || !(await theirs())) throw new Failure("not_found", "There is no such thread.");
@@ -136,14 +143,13 @@ function sinceTheirs(reporter: Actor, log: Entry[], kept: Entry) {
   return before.slice(before.findLastIndex((e) => e.actor.type === "reporter") + 1).map((e) => sent(e, reporter, []));
 }
 
-async function readLog(sql: Query, thread: string): Promise<Entry[]> {
-  return z.array(Entry).parse(await sql.query("SELECT * FROM ask_us.entries WHERE thread = $1 ORDER BY n", [thread]));
+async function readLog(sql: Query, { id }: Reached): Promise<Entry[]> {
+  return z.array(Entry).parse(await sql.query("SELECT * FROM ask_us.entries WHERE thread = $1 ORDER BY n", [id]));
 }
 
-async function whole(sql: Query, someone: Someone, id: string) {
-  const { reporter } = await reach(sql, someone, id);
-  const reader = someone.actor;
-  const log = await readLog(sql, id);
+async function whole(sql: Query, { actor: reader }: Someone, thread: Reached) {
+  const { id, reporter } = thread;
+  const log = await readLog(sql, thread);
   const theirs = seenBy(reader, log);
   return { id, reporter, ...turn(log.at(-1)?.expected_actors ?? [], heldNow(log).filter(canView(reader)), theirs.at(-1), reader), log: theirs.map((e, _, seen) => sent(e, reader, seen)) };
 }
@@ -151,19 +157,19 @@ async function whole(sql: Query, someone: Someone, id: string) {
 const hashOf = (thread: string | undefined, entry: NewEntry) => createHash("sha256").update(JSON.stringify([thread ?? "new", entry])).digest("hex");
 
 /** What was kept the first time this entry was sent, if it was: a retry gets the same answer. */
-async function earlier(tx: Query, writer: Actor, entry: NewEntry, thread?: string): Promise<{ thread: string; entry: Entry } | undefined> {
-  const rows = z.array(Entry.extend({ thread: z.string(), n: z.number(), sent: z.string() })).parse(await tx.query("SELECT * FROM ask_us.entries WHERE id = $1", [entry.id]));
+async function earlier(tx: Query, writer: Actor, entry: NewEntry, thread?: Reached): Promise<{ thread: ThreadId; entry: Entry } | undefined> {
+  const rows = z.array(Entry.extend({ thread: ThreadId, n: z.number(), sent: z.string() })).parse(await tx.query("SELECT * FROM ask_us.entries WHERE id = $1", [entry.id]));
   const found = rows[0];
   if (!found) return undefined;
   // Someone else's: nothing is said of it.
   if (!sameIdentity(found.actor.identity, writer.identity)) throw new Failure("id_reused", "This id was used for something else. Make a new one.");
   // Sent to start a thread, only an entry that started one is the same message.
-  if (thread === undefined ? found.n !== 1 : found.thread !== thread) throw new Failure("id_reused", `A message with this id was kept in another thread, ${found.thread}, and not here. To say it here too, make a new id.`);
-  if (found.sent !== hashOf(thread, entry)) throw new Failure("id_reused", "A message with this id was kept already, and this one differs, so nothing changed. If it says the same, there is nothing more to do. To say something else, or to tag someone, make a new id.");
+  if (thread === undefined ? found.n !== 1 : found.thread !== thread.id) throw new Failure("id_reused", `A message with this id was kept in another thread, ${found.thread}, and not here. To say it here too, make a new id.`);
+  if (found.sent !== hashOf(thread?.id, entry)) throw new Failure("id_reused", "A message with this id was kept already, and this one differs, so nothing changed. If it says the same, there is nothing more to do. To say something else, or to tag someone, make a new id.");
   return { thread: found.thread, entry: Entry.parse(found) };
 }
 
-async function append(tx: Query, writer: Someone, thread: string, log: Entry[], entry: NewEntry, checked?: Verdict): Promise<Entry> {
+async function append(tx: Query, writer: Someone, { id: thread }: Reached, log: Entry[], entry: NewEntry, checked?: Verdict): Promise<Entry> {
   const to = await tagged(tx, writer.actor, log, entry);
   const { view, gate } = decide(writer, log, entry, to, checked);
   const held = gate?.passed === false;
