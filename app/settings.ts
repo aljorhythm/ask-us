@@ -27,6 +27,7 @@ export function settings(env: Record<string, string | undefined>) {
     if (env.GITHUB_CLIENT_ID !== undefined) throw new Error("PREVIEW_PASSWORD is for a preview only, and this has GitHub's sign-in too.");
     return standIn({ at, password: OnAPreview.parse(env).PREVIEW_PASSWORD, people: [{ id: "mina", name: "mina" }, { id: "sam", name: "sam" }] });
   };
-  const letIn = (id: string) => people.includes("anyone") || people.includes(id) || onSupport.includes(id);
-  return { database, at, port, commit, onSupport, letIn, masterKey, provider: provider() };
+  const open = people.includes("anyone");
+  const letIn = (id: string) => open || people.includes(id) || onSupport.includes(id);
+  return { database, at, port, commit, onSupport, letIn, open, masterKey, provider: provider() };
 }

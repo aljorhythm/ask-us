@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { escape, form, hidden, keptBriefly, page, type Person, type Provider } from "./sign-in.ts";
+import { escape, hidden, page } from "./page.ts";
+import { form, keptBriefly, type Person, type Provider } from "./sign-in.ts";
 
 /** For a preview: made-up people to sign in as, behind one password, since a preview has an address anyone can open. */
 export function standIn({ at, password, people }: { at: string; password: string; people: Person[] }): Provider {

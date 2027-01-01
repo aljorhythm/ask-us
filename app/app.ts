@@ -3,6 +3,7 @@
 import { readFile } from "node:fs/promises";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { home } from "./home.ts";
 import { icon, icons } from "./icon.ts";
 import { askUs } from "../src/client.ts";
 import { feedbackTools, supportTools, type ToolServer } from "../src/mcp.ts";
@@ -46,12 +47,16 @@ export type AppOptions = {
   route?: (request: Request) => Promise<Response | undefined>;
   /** Which commit this is, for /health. */
   commit?: string;
+  /** Where an agent connects, as the home page says it. Behind a host, a request doesn't have the address people use. */
+  mcp?: string;
+  /** Whether anyone may sign in. If not, the home page says so. */
+  open?: boolean;
 };
 
 const notSignedIn = () => new Response("Sign in first.\n", { status: 401 });
 
-/** Its MCP server at /mcp, and support's API at /support for agents with a key. */
-export function ownApp({ makers, signedIn, onSupport, signInFirst = notSignedIn, route, commit = "unknown" }: AppOptions): (request: Request) => Promise<Response> {
+/** Its home page, its MCP server at /mcp, and support's API at /support for agents with a key. */
+export function ownApp({ makers, signedIn, onSupport, signInFirst = notSignedIn, route, commit = "unknown", mcp, open = false }: AppOptions): (request: Request) => Promise<Response> {
   const feedback = askUs(makers);
   return async (request) => {
     const url = new URL(request.url);
@@ -66,7 +71,8 @@ export function ownApp({ makers, signedIn, onSupport, signInFirst = notSignedIn,
     if (drawn) return drawn;
     const signing = await route?.(request);
     if (signing) return signing;
-    if (url.pathname !== "/mcp") return new Response("ask-us's own app. Connect an agent to /mcp.\n", { status: url.pathname === "/" ? 200 : 404 });
+    if (url.pathname === "/") return home({ mcp: mcp ?? `${url.origin}/mcp`, open });
+    if (url.pathname !== "/mcp") return new Response("There is nothing here. An agent connects to /mcp.\n", { status: 404 });
     const person = await signedIn(request);
     if (!person) return signInFirst();
     return createMcpHandler(() => {

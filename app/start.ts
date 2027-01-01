@@ -24,8 +24,9 @@ if (command === "agent" && name) {
     const as = new URL(request.url).searchParams.get("as");
     return Promise.resolve(as ? { id: as, name: as } : undefined);
   };
-  const { port, close } = await listen(ownApp({ makers, onSupport, signedIn }), Number(process.env.PORT ?? 3000), "127.0.0.1");
+  const port = Number(process.env.PORT ?? 3000);
   const at = `http://localhost:${String(port)}`;
+  const { close } = await listen(ownApp({ makers, onSupport, signedIn, mcp: `${at}/mcp?as=mina`, open: true }), port, "127.0.0.1");
   console.log(`ask-us's own app, on this computer only. What is said is kept in data/.
 
   As someone adding ask-us to their app    claude mcp add --transport http ask-us '${at}/mcp?as=mina'

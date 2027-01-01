@@ -36,7 +36,7 @@ src/sql.ts            the few things ask-us needs of a database
 test/                 the tests
 docs/design.md        how it works: the model, the API, storage
 docs/examples/        whole conversations, written by test/examples.test.ts
-app/                  ask-us's own app: app.ts is what it serves, sign-in.ts OAuth for agents, hosted.ts and start.ts run it
+app/                  ask-us's own app: app.ts is what it serves, home.ts its home page, sign-in.ts OAuth for agents, hosted.ts and start.ts run it
 .railway/, Dockerfile where it's hosted: docs/deploy.md
 docs/adr/             decisions, and why
 todo/                 one file for each work item
