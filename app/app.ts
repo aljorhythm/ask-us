@@ -12,7 +12,7 @@ import { contents, part } from "./docs.ts";
 import type { Person } from "./sign-in.ts";
 
 const pages = { overview: "README.md", adding_it: "docs/adding-it.md", product: "product.md", design: "docs/design.md" };
-const Page = z.object({
+const Page = z.strictObject({
   page: z.enum(["overview", "adding_it", "product", "design"]),
   part: z.string().optional().describe("One part of the page, by its heading, such as: The check. Or the end of a link to it, such as: #the-check."),
 });
