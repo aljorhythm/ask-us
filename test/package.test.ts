@@ -21,7 +21,7 @@ const copy = { url: "http://localhost:1", key: "k", reporter: () => ({ id: "u2" 
 const feedback = askUs(copy);
 const added: string[] = [];
 feedbackTools({ registerTool: (name: string) => added.push(name) }, { feedback, reporter: { id: "u2" } });
-supportTools({ registerTool: (name: string) => added.push(name) }, { as: createAskUs({ database: "postgres://localhost/none" }).support({ name: "Sam" }) });
+supportTools({ registerTool: (name: string) => added.push(name) }, { as: createAskUs({ database: "postgres://localhost/none" }).support({ id: "1", name: "Sam" }) });
 const sent = await feedback.for({ id: "u2" }).send({ text: "Hello." });
 // @ts-expect-error a key is needed: this fails if the types got lost on the way
 export const noKey = () => askUs({ url: "http://localhost:1" });

@@ -82,7 +82,7 @@ export function ownApp({ makers, signedIn, onSupport, helpers = [], signInFirst 
       docsTool(server);
       feedbackTools(server, { feedback, reporter: person });
       const reaches = onSupport.includes(person.id) ? "all" : helpers.includes(person.id) ? "tagged" : undefined;
-      if (reaches) supportTools(server, { as: makers.support({ name: person.name, reaches }) });
+      if (reaches) supportTools(server, { as: makers.support({ ...person, reaches }) });
       return server;
     }).fetch(request);
   };
