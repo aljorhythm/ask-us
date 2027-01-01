@@ -15,6 +15,7 @@ const Entry = z.object({
   view: z.array(z.object({ type: z.string() })),
   text: z.string().optional(),
   refs: z.array(z.object({ kind: z.string(), ref: z.string() })).optional(),
+  data: z.record(z.string(), z.unknown()).optional(),
   to: z.array(z.string()).optional(),
   approval: z.object({ why: z.string().optional(), by: z.string().optional() }).optional(),
   approves: z.object({ id: z.string() }).optional(),
@@ -120,16 +121,18 @@ const who = ({ type, name, identity }: Entry["actor"]) =>
   type === "reporter" ? `someone using the app (${quoted(name ?? identity.id, 80)})` : `${name ?? "support"} (${type === "agent support" ? "an agent" : "a person"}, on support)`;
 
 function written(entry: Entry, waiting: Set<string>): string[] {
-  const { id, at, actor, view, text, refs, to, approval, approves } = entry;
+  const { id, at, actor, view, text, refs, data, to, approval, approves } = entry;
   const toThem = view.some((v) => v.type === "reporter");
   const what = approves ? `approved ${approves.id}` : actor.type === "reporter" ? "said" : toThem || approval ? "answered" : "noted, for support only";
   return [
     `${id}  ${minute(at)}`,
     `  ${who(actor)} ${what}${text === undefined ? "" : `: ${quoted(text)}`}`,
     ...(refs ? [`  About: ${refs.map((r) => quoted(`${r.kind} ${r.ref}`)).join(", ")}`] : []),
+    // An approval sends this too, so whoever approves has to see it.
+    ...(data ? [`  With data: ${JSON.stringify(data)}`] : []),
     ...(to && actor.type !== "reporter" ? [`  Tags: ${to.join(", ") || "nobody"}`] : []),
     ...(waiting.has(id) ? [`  NOT SENT: it waits for approval${approval?.why ? `, because: ${quoted(approval.why)}` : ""}`] : approval ? [approval.by ? `  Approved by ${approval.by}` : "  Never sent: a human wrote after it instead"] : []),
   ];
 }
 
-const short = ({ at, actor, text }: Entry) => `  ${minute(at)}  ${who(actor)}: ${text === undefined ? "(no text)" : quoted(text, 200)}`;
+const short = ({ at, actor, text, data }: Entry) => `  ${minute(at)}  ${who(actor)}: ${text === undefined ? (data ? "(no text, and data: read the thread)" : "(no text)") : quoted(text, 200)}`;
