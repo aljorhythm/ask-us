@@ -68,11 +68,8 @@ a refund or a no. Those wait until someone approves them, writes their own, or s
 
 - **You write the check:** plain rules, another agent, or both.
 - **When in doubt, a person looks.** With no check, or one that fails or takes too long, every answer from an agent waits.
-- **An agent can't talk its way past it.** Once one answer waits, so does every other answer from an agent in that conversation, until a
-  human steps in.
-- **It's all in the log:** what was written, why it needed approval, who approved it and when.
 
-[A conversation like Mina's, request by request](docs/examples/2-approved.md).
+[Why it works this way](product.md#an-agent-answers-a-person-approves), and [a conversation like Mina's, request by request](docs/examples/2-approved.md).
 
 ## Why have it
 

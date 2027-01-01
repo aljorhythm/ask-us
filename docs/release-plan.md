@@ -102,5 +102,4 @@ In this order, each once the one before holds up:
 ## Looking after it
 
 - **Questions and faults come through ask-us,** or a GitHub issue. Each gets an answer, with no promised time.
-- **A security hole is reported in private,** with GitHub's own form for it. `SECURITY.md` says so.
-- **Only the latest version gets fixes.**
+- **Security problems, and which versions get fixes:** [SECURITY.md](../SECURITY.md).
