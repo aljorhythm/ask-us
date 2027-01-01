@@ -2,6 +2,18 @@
 
 All that an app on Node 24 or newer writes, with every import. How it works behind that is in [the design](design.md).
 
+```mermaid
+flowchart LR
+  users["People's agents"] -->|"2. ask, and get news"| ask
+  subgraph app["Your app's server"]
+    ask["1. ask-us"]
+  end
+  you["Your own agent"] -->|"3. answer"| ask
+  ask --> db[("Your Postgres")]
+```
+
+The numbers are the steps below.
+
 ask-us isn't on npm yet. Until then it installs from git:
 
 ```bash
@@ -42,6 +54,14 @@ export const feedback = askUs(makers);
   starts after it fails.
 
 ## 2. Let people's agents reach you
+
+```mermaid
+flowchart LR
+  agent["Someone's agent"] --> has{"Your app has"}
+  has -->|an MCP server| tools["feedbackTools: two more tools on it"]
+  has -->|no MCP server| mcp["askUsMcp: one route"]
+  has -->|"an API, too"| proxy["askUsProxy: one route"]
+```
 
 **Your app has an MCP server.** Where you make the server for whoever is signed in, add two tools: `tell_the_makers` and `any_news`.
 
@@ -103,6 +123,14 @@ To do that over the API instead, give `createAskUs` a `masterKey`, and send it w
 ## 4. Say which answers need a person
 
 Only for agents that answer by themselves. Without this, all of their answers wait for a person to approve them.
+
+```mermaid
+flowchart LR
+  answer["An agent's answer"] --> check{"Your check"}
+  check -->|passed| sent["They get it"]
+  check -->|"not passed, or no check"| person["A person approves it"]
+  person --> sent
+```
 
 ```ts
 const check = async (answer, thread) => (/\d/.test(answer.text ?? "") ? { passed: false, why: "has a number in it" } : { passed: true });
