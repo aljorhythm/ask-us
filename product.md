@@ -95,7 +95,7 @@ flowchart LR
 | --- | --- | --- |
 | Works for | The person using the app | The people who make it |
 | Knows | What the person was trying to do, and the app's docs | What was said, who said it, the product and its code |
-| Can | Send what they said, add to it, read replies | Read everything, look into it, sort it, draft, and reply if allowed to |
+| Can | Send what they said, add to it, read replies | Read what they were asked about, or everything if set to, look into it, sort it, draft, and reply if allowed to |
 | Can't | See notes, drafts or anyone else's | Change what the person said, or anything already in the log |
 | Needs a yes for | Anything it sends | An agent's reply, when it needs a person's approval |
 
