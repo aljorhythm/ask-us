@@ -2,7 +2,7 @@ import { readFile } from "node:fs/promises";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { expect, test } from "vitest";
 import { ownApp } from "../app/app.ts";
-import { page } from "../app/sign-in.ts";
+import { page } from "../app/page.ts";
 import { askUsOn, listen } from "../src/server.ts";
 import { emptyDb } from "./db.ts";
 

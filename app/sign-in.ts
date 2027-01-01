@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { readBody } from "../src/body.ts";
 import type { Sql } from "../src/sql.ts";
+import { escape, hidden, page } from "./page.ts";
 
 /** `id` never changes. `name` is what they're called there now. */
 export type Person = { id: string; name: string };
@@ -194,22 +195,6 @@ function clientOf({ client_id, redirect_uri }: Asked): string | undefined {
 const to = (location: string, headers: Record<string, string> = {}) => new Response(null, { status: 303, headers: { location, "cache-control": "no-store", ...headers } });
 
 export const form = async (request: Request) => Object.fromEntries(new URLSearchParams(await readBody(request) ?? ""));
-export const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
-export const hidden = (fields: Record<string, string>) => Object.entries(fields).map(([name, value]) => `<input type="hidden" name="${name}" value="${escape(value)}">`).join("");
-
-/** Never in a frame, never kept. `same-origin`, since with no referrer at all a browser won't say where its form came from. */
-export const page = (body: string, status = 200) => new Response(`<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ask-us</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<style>
-  :root { color-scheme: light dark }
-  body { font: 1rem/1.5 system-ui, sans-serif; max-width: 28rem; margin: 4rem auto; padding: 0 1rem }
-  h1 { font-size: 1.3rem }
-  button, input, select { font: inherit; padding: .6rem 1rem; margin: .25rem 0 }
-</style>
-${body}
-</html>
-`, { status, headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'", "cache-control": "no-store", "referrer-policy": "same-origin" } });
 
 const wrong = "<h1>This sign-in can't go on</h1><p>It may be too old, or from another browser. Start again from your agent.</p>";
 
