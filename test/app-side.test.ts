@@ -117,7 +117,7 @@ describe("the client", () => {
 describe("the proxy", () => {
   const proxy = (more = {}) => askUsProxy({ url, key, reporter: (request) => (request.headers.get("cookie") === `session=${user}` ? { id: user, name: "Mina" } : undefined), ...more });
   const from = (method: string, path: string, body?: string, headers: Record<string, string> = {}) =>
-    new Request(`https://app.example/ask-us${path}`, { method, headers: { cookie: `session=${user}`, ...headers }, ...(body === undefined ? {} : { body }) });
+    new Request(`https://app.example/ask-us${path}`, { method, headers: { cookie: `session=${user}`, ...(body !== undefined && { "content-type": "application/json" }), ...headers }, ...(body === undefined ? {} : { body }) });
   const entry = () => JSON.stringify({ id: randomUUID(), text: "My chart is empty." });
 
   test("passes on the four calls, as whoever is signed in", async () => {
@@ -154,6 +154,17 @@ describe("the proxy", () => {
     for (const path of ["/health", "/openapi.json", "/threads/../reporter"]) expect(await (await proxy({ url: quiet.url })(from("GET", path))).text()).toContain("Tell the makers");
     expect(quiet.times()).toBe(0);
     quiet.close();
+  });
+
+  test("another site can't write as the person whose browser is signed in: a form can't send JSON", async () => {
+    const quiet = await standIn((_, response) => { response.end("{}"); });
+    for (const type of ["text/plain", "application/x-www-form-urlencoded", "multipart/form-data; boundary=x", "text/plain; application/json", ""]) {
+      const refused = await proxy({ url: quiet.url })(from("POST", "/threads", entry(), { "content-type": type }));
+      expect([type, refused.status, await refused.json()]).toMatchObject([type, 415, { error: { code: "invalid" } }]);
+    }
+    expect(quiet.times()).toBe(0);
+    quiet.close();
+    expect((await proxy()(from("POST", "/threads", entry(), { "content-type": "Application/JSON; charset=utf-8" }))).status).toBe(201);
   });
 
   test("ask-us being down is a 502 that says so, and a body that is too large a 413", async () => {

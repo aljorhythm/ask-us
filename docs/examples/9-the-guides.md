@@ -11,7 +11,7 @@ Mina, signed out: GET /ask-us
 
 answer: 200
   Tell the makers of this app what is missing, broken or unclear, and hear back from them.
-  Use the app's own sign-in on every call but this one. Bodies are JSON.
+  Use the app's own sign-in on every call but this one. Bodies are JSON, sent with content-type: application/json.
 
   Start a thread, one for each matter
     POST /ask-us/threads

@@ -42,7 +42,7 @@ Everything here is made up, and gone when it stops. The API describes itself: ${
 The app is at ${at.app}, and passes on GET and POST /threads, GET /threads/{id} and POST /threads/{id}/log.
 Sign in as anyone: a username you make up, and the password ${password}. A new username is a new person.
 
-    curl -u mina:${password} ${at.app}/threads -d '{"id":"'$(uuidgen)'","text":"My chart is empty."}'
+    curl -u mina:${password} ${at.app}/threads --json '{"id":"'$(uuidgen)'","text":"My chart is empty."}'
     curl -u mina:${password} '${at.app}/threads?news=true'
 
 An agent can use MCP instead: http://localhost:${String(app.port)}/mcp, with the same sign-in.

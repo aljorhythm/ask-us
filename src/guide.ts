@@ -2,7 +2,7 @@ const text = (body: string) => new Response(body, { headers: { "content-type": "
 
 /** What someone using the app is told at the app's address for ask-us. */
 export const reporterGuide = (at: string) => text(`Tell the makers of this app what is missing, broken or unclear, and hear back from them.
-Use the app's own sign-in on every call but this one. Bodies are JSON.
+Use the app's own sign-in on every call but this one. Bodies are JSON, sent with content-type: application/json.
 
 Start a thread, one for each matter
   POST ${at}/threads
