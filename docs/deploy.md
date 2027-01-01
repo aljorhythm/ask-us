@@ -28,6 +28,8 @@ An app that uses ask-us needs none of this: [it runs inside the app](adding-it.m
 
 ## What only the owner can do
 
+Step by step, for the first time: [todo/go-live.md](../todo/go-live.md).
+
 1. **The GitHub OAuth App:** GitHub, Settings, Developer settings, OAuth Apps, New. Homepage: production's address. Callback: the same, with
    `/oauth/callback`.
 2. **The Railway token:** the project's Settings, Tokens, environment `production`.

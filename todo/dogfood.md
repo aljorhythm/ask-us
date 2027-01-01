@@ -1,6 +1,5 @@
 ---
 status: next
-owner: a GitHub OAuth App, a Railway token, and the three secrets in Doppler (docs/deploy.md, "What only the owner can do")
 ---
 
 # ask-us uses ask-us
@@ -13,9 +12,7 @@ has this code at hand. No other app uses ask-us until that has shown it's ok, en
 
 What's left:
 
-- **Production has never run.** Once the owner has done their part, `ask-us-secrets-check` says ok four times. Then run the last `main` workflow again
-  (`gh run rerun <id>`), check that `/health` there has its commit, and sign in with GitHub, which only tests have done so far. The preview's
-  sign-in doesn't use GitHub.
+- **Production has never run:** [its first deploy](go-live.md), from a computer with a browser.
 - **Before it's open to everyone** (`ASK_US_PEOPLE` is `anyone`): what the personas find ([a skill for that](explore-both-sides.md)),
   [limiting one person](limits.md), a privacy page, deleting what someone wrote when they ask, and the repository being public, since the app
   serves its docs.
