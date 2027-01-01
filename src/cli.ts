@@ -5,6 +5,7 @@ import pg from "pg";
 import { add, usage } from "./add.ts";
 import { migrate } from "./migrate.ts";
 import { createAskUs } from "./server.ts";
+import { Database, Port, setting } from "./setting.ts";
 import { poolSql } from "./sql.ts";
 
 const help = `ask-us start                                         answers on PORT (3000), once the tables are up to date
@@ -17,10 +18,10 @@ async function main([command, ...args]: string[]): Promise<void> {
     console.log(help);
     return;
   }
-  const database = process.env.DATABASE_URL;
-  if (!database) throw new Error("Set DATABASE_URL to the Postgres database ask-us keeps its threads in.");
+  const database = setting("DATABASE_URL", Database, process.env.DATABASE_URL);
   if (command === "start") {
-    const running = await createAskUs({ database }).listen(Number(process.env.PORT ?? 3000));
+    const port = setting("PORT", Port, process.env.PORT);
+    const running = await createAskUs({ database }).listen(port);
     console.log(`ask-us is listening on ${String(running.port)}`);
     for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => void running.close());
     return;
