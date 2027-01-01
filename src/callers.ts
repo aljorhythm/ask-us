@@ -70,21 +70,17 @@ type Human = z.infer<typeof Human>;
 export async function humanOfTheApp(sql: Query, said: unknown): Promise<Caller> {
   const { data: human, error } = Human.safeParse(said);
   if (error) throw new Failure("invalid", `The app has to say who on support this is. ${error.issues.map(({ path, message }) => `${path.join(".")}: ${message}`).join(". ")}`);
-  const known = (await find(sql, "app_id = $1", human.id)) ?? (await knownByName(sql, human)) ?? (await addHumanOfTheApp(sql, human));
+  const known = (await find(sql, "app_id = $1", human.id)) ?? (await addHumanOfTheApp(sql, human));
   if (known.name === human.name && (human.reaches === undefined || known.reaches === human.reaches)) return known;
-  // Someone else's name stays theirs.
   const [now] = z.array(Row).parse(await sql.query(
-    "UPDATE ask_us.callers c SET reaches = $2, name = CASE WHEN EXISTS (SELECT 1 FROM ask_us.callers o WHERE o.name = $3) THEN c.name ELSE $3 END WHERE id = $1 RETURNING *",
+    "UPDATE ask_us.callers c SET reaches = $2, name = $3 WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM ask_us.callers o WHERE o.name = $3 AND o.id <> c.id) RETURNING *",
     [known.id, human.reaches ?? known.reaches, human.name],
   ));
-  return now ? caller(now) : known;
+  if (!now) throw nameTaken(human.name);
+  return caller(now);
 }
 
-/** Whoever the app's humans were before it gave their ids, when a name was all there was: theirs from now on. */
-async function knownByName(sql: Query, { id, name }: Human): Promise<Caller | undefined> {
-  const [known] = z.array(Row).parse(await sql.query("UPDATE ask_us.callers SET app_id = $1 WHERE type = 'human support' AND name = $2 AND app_id IS NULL AND secret = $3 RETURNING *", [id, name, nobody]));
-  return known && caller(known);
-}
+const nameTaken = (name: string) => new Failure("invalid", `Someone else on support is called ${name} here, so the app has to give this person another name.`);
 
 async function addHumanOfTheApp(sql: Query, { id, name, reaches = "tagged" }: Human): Promise<Caller> {
   const [added] = z.array(Row).parse(await sql.query(
@@ -93,7 +89,7 @@ async function addHumanOfTheApp(sql: Query, { id, name, reaches = "tagged" }: Hu
   ));
   // Several first requests at once: another one added them.
   const known = added ? caller(added) : await find(sql, "app_id = $1", id);
-  if (!known) throw new Failure("invalid", `Someone else on support is called ${name} here, so the app has to give this person another name.`);
+  if (!known) throw nameTaken(name);
   return known;
 }
 

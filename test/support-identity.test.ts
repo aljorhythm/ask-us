@@ -48,19 +48,19 @@ test("someone who changes their name keeps their threads, and is tagged by the n
   expect(await onSupport()).not.toContain("Lee");
 });
 
-test("a new name that is someone else's isn't taken from them: they go on under the old one", async () => {
+test("a new name that is someone else's is refused, and they don't go on under another", async () => {
   await ask({ id: "1003", name: "Ola" }, "/threads");
-  expect((await ask({ id: "1003", name: "Sam", reaches: "tagged" }, `/threads/${await started()}`)).status).toBe(404); // not as Sam, who reaches all
-  expect((await ask({ id: "1003", name: "helper" }, "/threads")).status).toBe(200);
-  expect(await onSupport()).toEqual(expect.arrayContaining(["Ola", "Sam", "helper"]));
+  for (const name of ["Sam", "helper"]) {
+    const refused = await ask({ id: "1003", name }, "/threads");
+    expect([refused.status, refused.text.includes(`called ${name} here`)]).toEqual([400, true]);
+  }
+  expect((await ask({ id: "1003", name: "Ola" }, "/threads")).status).toBe(200);
 });
 
-test("whoever was known by name before this is the same one from their next request on, and only once", async () => {
-  const [{ id }] = z.tuple([z.object({ id: z.string() })]).parse(await sql.query("SELECT id FROM ask_us.callers WHERE name = 'Sam'"));
-  await sql.query("UPDATE ask_us.callers SET app_id = NULL WHERE name = 'Sam'"); // as the version before this left them
-  expect((await ask(sam, "/threads")).status).toBe(200);
-  expect(await sql.query("SELECT id, app_id FROM ask_us.callers WHERE name = 'Sam'")).toEqual([{ id, app_id: "1" }]);
-  expect((await ask({ ...sam, id: "3003" }, "/threads")).status).toBe(400);
+test("only an id says who someone is: whoever was added by name alone isn't matched by it", async () => {
+  await sql.query("UPDATE ask_us.callers SET app_id = NULL WHERE name = 'Ola'"); // as it was before the app gave ids
+  expect((await ask({ id: "1003", name: "Ola" }, "/threads")).status).toBe(400);
+  expect(await sql.query("SELECT app_id FROM ask_us.callers WHERE name = 'Ola'")).toEqual([{ app_id: null }]);
 });
 
 test("a human with a password of their own isn't the app's to sign in", async () => {

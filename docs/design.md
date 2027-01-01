@@ -425,7 +425,7 @@ the threads there are today need no change.
 
 - **A human has to be let in, and an agent doesn't,** since an agent is usually who looks first. Either can be set to the other.
 - **The app says it for its own humans,** each time: `makers.support({ id: "17", name: "Sam", reaches: "all" })`.
-  Left out, it's as it was. The id is who they are: a new name is taken over, unless someone else there has it. They can be tagged from their first request on, which is when ask-us first hears of them.
+  Left out, it's as it was. The id is who they are, and nothing else is: a new name is taken over, and refused if someone else there has it. They can be tagged from their first request on, which is when ask-us first hears of them.
 - **Somebody has to reach all,** and a human among them: what an agent wrote waits for one. ask-us doesn't enforce it. `GET /support` says who
   reaches what, so it can be seen.
 - **An agent that reaches all can tell what it read.** It can tag anyone, and write what it knows from one thread into another. Give
