@@ -30,8 +30,6 @@ An app that uses ask-us needs none of this: [it runs inside the app](adding-it.m
 
 ## What only the owner can do
 
-Step by step, for the first time: [todo/go-live.md](../todo/go-live.md).
-
 1. **The GitHub OAuth App:** GitHub, Settings, Developer settings, OAuth Apps, New. Homepage: production's address. Callback: the same, with
    `/oauth/callback`.
 2. **The Railway token:** the project's Settings, Tokens, environment `production`.
@@ -79,5 +77,9 @@ agents' keys go on working. To have none, take it out of Doppler and run
 4. GitHub's `production` environment, for `main` only, with a `DOPPLER_TOKEN` that reads `prd`.
 5. `ask-us-deploy preview`. On it, in a browser and with an MCP client: signed in as both people, one asked, the other answered, and the answer
    came back.
+
+6. **Production's first deploy:** the three secrets, then the last `main` workflow again, and it was up the first time. The owner signed in first,
+   through a connector on claude.ai, and sent the first message. `helper`, an agent on support, answered it, the owner approved that, and it came
+   back. Nothing went wrong. A session that was open before the sign-in didn't have the tools: start another.
 
 Railway's CLI, signed in as a person, may not make a project token ("Not Authorized"): that's why it's the owner's step.

@@ -12,7 +12,6 @@ has this code at hand. No other app uses ask-us until that has shown it's ok, en
 
 What's left:
 
-- **Production has never run:** [its first deploy](go-live.md), from a computer with a browser.
 - **Before it's open to everyone** (`ASK_US_PEOPLE` is `anyone`): what the personas find ([a skill for that](explore-both-sides.md)),
   [limiting one person](limits.md), a privacy page, and deleting what someone wrote when they ask.
 - **An agent whose sign-in goes back to a site other than Claude's** is refused. Add its address to `hostedClients` in
