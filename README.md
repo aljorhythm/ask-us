@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="app/favicon.svg" width="88" height="88" alt="">
+<img src="https://raw.githubusercontent.com/aljorhythm/ask-us/main/app/favicon.svg" width="88" height="88" alt="">
 
 # ask-us
 
@@ -42,7 +42,7 @@ before anything goes live.
 **Or do it yourself:**
 
 ```bash
-npm install github:aljorhythm/ask-us   # not on npm yet
+npm install ask-us
 ```
 
 ```ts
@@ -107,7 +107,7 @@ claude mcp add --transport http ask-us https://web-production-577a64f3.up.railwa
 ## Where it stands
 
 It's early. The whole loop works, in an app's own server or beside it: someone asks, support answers, a person approves what needs it, and the answer
-comes back. It isn't on npm yet, and [what's left before it is](todo/first-release.md) is written down.
+comes back. Until `1.0.0`, a minor version may break something, and its notes say what.
 
 | To | Read |
 | --- | --- |

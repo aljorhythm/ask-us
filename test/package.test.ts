@@ -31,9 +31,9 @@ console.log(added.join(), sent.ok, typeof askUsMcp(copy), typeof askUsProxy(copy
 beforeAll(() => {
   mkdirSync(installed, { recursive: true });
   execFileSync("npm", ["pack", "--silent", "--pack-destination", app], { cwd: root, stdio: "ignore" });
-  execFileSync("tar", ["-xzf", join(app, "ask-us-0.0.0.tgz"), "-C", installed, "--strip-components=1"]);
+  const { version, dependencies } = z.object({ version: z.string(), dependencies: z.record(z.string(), z.string()) }).parse(JSON.parse(readFileSync(join(root, "package.json"), "utf8")));
+  execFileSync("tar", ["-xzf", join(app, `ask-us-${version}.tgz`), "-C", installed, "--strip-components=1"]);
   // Only what npm would install with it: a package that is needed, and only listed for development, is missing here too.
-  const { dependencies } = z.object({ dependencies: z.record(z.string(), z.string()) }).parse(JSON.parse(readFileSync(join(root, "package.json"), "utf8")));
   for (const name of Object.keys(dependencies)) {
     const link = join(installed, "node_modules", name);
     mkdirSync(dirname(link), { recursive: true });
