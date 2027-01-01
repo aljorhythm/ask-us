@@ -40,10 +40,12 @@ const answer = async (authorization: string, thread: string, text: string, more 
   await write(authorization, thread, { after: (await read(thread)).log.at(-1)?.id, view: all, text, ...more });
 };
 
+/** They need an id, which most tests say nothing about. */
+const writes = ["tell_the_makers", "support_note", "support_answer", "support_approve"];
 const Said = z.object({ content: z.tuple([z.object({ text: z.string() })]), isError: z.boolean().optional() });
 type Call = (tool: string, input?: Record<string, unknown>) => Promise<{ text: string; isError: boolean }>;
 const caller = (client: { callTool(call: { name: string; arguments: Record<string, unknown> }): Promise<unknown> }): Call => async (name, input = {}) => {
-  const { content: [{ text }], isError = false } = Said.parse(await client.callTool({ name, arguments: input }));
+  const { content: [{ text }], isError = false } = Said.parse(await client.callTool({ name, arguments: writes.includes(name) ? { id: randomUUID(), ...input } : input }));
   return { text, isError };
 };
 
@@ -125,7 +127,7 @@ Give a thread to read everything in it.`);
   test("when it can't be reached, trying again with the id keeps it once", async () => {
     const down = await (await connect({ url: "http://localhost:1" })).call("tell_the_makers", { text: "Hello." });
     expect(down).toMatchObject({ isError: true });
-    expect(timeless(down.text)).toBe("This may not have been sent. The makers can't be reached.\nTo try again in a while, send exactly the same, with id <id>. It's kept once.");
+    expect(timeless(down.text)).toBe("This may not have been sent. The makers can't be reached.\nTo try again in a while, send exactly the same, with the same id, <id>. It's kept once.");
     const { call } = await connect();
     const id = threadIn(down.text);
     const [one, two] = [await call("tell_the_makers", { text: "Hello.", id }), await call("tell_the_makers", { text: "Hello.", id })];
@@ -151,7 +153,7 @@ test("the older MCP package works the same", async () => {
   await Promise.all([server.connect(there), client.connect(here)]);
   const { tools } = await client.listTools();
   expect(tools.map((t) => t.name)).toEqual(["tell_the_makers", "any_news"]);
-  expect(tools[0]?.inputSchema.required).toEqual(["text"]);
+  expect(tools[0]?.inputSchema.required).toEqual(["text", "id"]);
   const call = caller(client);
   await call("tell_the_makers", { text: "Hello." });
   expect((await call("any_news")).text).toContain('They said: "Hello."');

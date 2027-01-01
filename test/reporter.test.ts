@@ -1,4 +1,5 @@
 // Who a call is for is the app's to say, and an app in plain JavaScript can say anything: it's parsed wherever it comes in.
+import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, test, vi } from "vitest";
 import { z } from "zod";
 import { askUs } from "../src/client.ts";
@@ -26,7 +27,7 @@ const nobody = [`{}`, `{"id":null}`, `{"id":""}`, `{"id":"  "}`, `{"id":{"is":"u
 describe("someone the app doesn't say who they are", () => {
   test.each(nobody)("nothing is sent or read for %s, and the app is told which part is wrong", async (who) => {
     const theirs = askUs(askUsOn(sql)).for(fromJavaScript(who));
-    for (const tried of [await theirs.send({ text: "Only mine." }), await theirs.threads(), await theirs.forget()]) {
+    for (const tried of [await theirs.send({ id: randomUUID(), text: "Only mine." }), await theirs.threads(), await theirs.forget()]) {
       expect(tried).toMatchObject({ ok: false, code: "invalid" });
       expect(tried).toHaveProperty("message", expect.stringContaining(who.includes("name") ? "name: " : "id: "));
     }
@@ -61,6 +62,6 @@ describe("someone the app doesn't say who they are", () => {
 });
 
 test("someone with an id and nothing else is enough, and an empty name is no name", async () => {
-  const sent = await askUs(askUsOn(sql)).for({ id: "u2", name: "" }).send({ text: "Hello." });
+  const sent = await askUs(askUsOn(sql)).for({ id: "u2", name: "" }).send({ id: randomUUID(), text: "Hello." });
   expect(sent).toMatchObject({ ok: true, value: { entry: { actor: { identity: { id: "u2" } } } } });
 });

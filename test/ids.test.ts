@@ -13,7 +13,7 @@ const inside = (request: Request) => {
 const mina = askUs({ inside }).for({ id: "u2" });
 /** As from JavaScript, where nothing has a type. */
 const message = (json: string) => {
-  const given: Message = {};
+  const given: Message = { id: randomUUID() };
   for (const [field, value] of Object.entries(z.record(z.string(), z.unknown()).parse(JSON.parse(json)))) Reflect.set(given, field, value);
   return given;
 };
@@ -24,6 +24,7 @@ test.each([
   [`{"text":"Hello.","thread":null}`, "thread"],
   [`{"text":"Hello.","thread":12}`, "thread"],
   [`{"text":"Hello.","id":"one"}`, "id"],
+  [`{"text":"Hello.","id":null}`, "id"], // it would be kept again each time it's sent
   [`{"text":"Hello.","threadId":"3f0c2a52-6f0e-4b7e-9f0a-2d1c5b8a7e11"}`, "threadId"], // it would have started a thread
 ])("the client sends nothing for %s, and says which part", async (json, part) => {
   const sent = await mina.send(message(json));

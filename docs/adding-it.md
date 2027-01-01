@@ -159,11 +159,14 @@ Nothing here throws. Each answers `{ ok: true, value }` or `{ ok: false, code, m
 ```ts
 const mina = feedback.for({ id: user.id, name: user.name });
 
-await mina.send({ text: "My chart is empty." });       // value: { thread, entry, since }
-await mina.send({ thread, text: "Since Monday." });
-await mina.threads({ news: true });                    // value: those with an answer they haven't replied to
-await mina.thread(id);                                 // value: { id, news, log }
+await mina.send({ id, text: "My chart is empty." });       // value: { thread, entry, since }
+await mina.send({ id, thread, text: "Since Monday." });    // another message, so another id
+await mina.threads({ news: true });                        // value: those with an answer they haven't replied to
+await mina.thread(thread);                                 // value: { id, news, log }
 ```
+
+**Each message needs an `id`,** a new UUID that whoever writes it makes up before it's sent. Sent again with the same one, it's kept once. In a form, make
+it when the form opens (`crypto.randomUUID()`), and a new one after it was sent. Made when the button is pressed, or on your server, two presses are two messages.
 
 ## Try it first
 

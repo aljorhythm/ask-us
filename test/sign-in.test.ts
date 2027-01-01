@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { auth, Client, StreamableHTTPClientTransport, type OAuthClientProvider } from "@modelcontextprotocol/client";
 import { expect, test } from "vitest";
 import { ownApp } from "../app/app.ts";
@@ -67,7 +68,7 @@ test("an agent signs in by itself, a maker gets support's tools, and whoever is 
   const { app, list, close } = await hosted();
   const [hers, his] = [await connect(app, mina.id), await connect(app, sam.id)];
   expect((await hers.listTools()).tools.map((t) => t.name)).toEqual(["read_docs", "tell_the_makers", "any_news"]);
-  await hers.callTool({ name: "tell_the_makers", arguments: { text: "It worked." } });
+  await hers.callTool({ name: "tell_the_makers", arguments: { id: randomUUID(), text: "It worked." } });
   expect(JSON.stringify(await his.callTool({ name: "support_inbox", arguments: {} }))).toContain("It worked.");
 
   await expect(connect(app, eve.id)).rejects.toThrow("ask-us isn't open to everyone yet.");

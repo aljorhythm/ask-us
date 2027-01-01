@@ -42,16 +42,20 @@ const refusal = async (client: Client, name: string, args: Record<string, unknow
 const id = "3f0c2a52-6f0e-4b7e-9f0a-2d1c5b8a7e11";
 
 test.each([
-  ["tell_the_makers", { text: "Hello.", thread_id: id }, "thread_id"], // it would have started a new thread
-  ["tell_the_makers", { text: "Hello.", tag: ["Sam"] }, "tag"],
-  ["tell_the_makers", { text: "Hello.", refs: [{ kind: "page", ref: "x", url: "y" }] }, "url"],
-  ["tell_the_makers", { text: "Hello.", thread: "the last one" }, "thread"],
+  ["tell_the_makers", { id, text: "Hello.", thread_id: id }, "thread_id"], // it would have started a new thread
+  ["tell_the_makers", { id, text: "Hello.", tag: ["Sam"] }, "tag"],
+  ["tell_the_makers", { id, text: "Hello.", refs: [{ kind: "page", ref: "x", url: "y" }] }, "url"],
+  ["tell_the_makers", { id, text: "Hello.", thread: "the last one" }, "thread"],
+  ["tell_the_makers", { text: "Hello." }, "id"], // sent again after no answer, it would have been kept twice
+  ["support_note", { thread: id, text: "Look." }, "id"],
+  ["support_answer", { thread: id, after: id, text: "Fixed." }, "id"],
+  ["support_approve", { thread: id, after: id, answer: id }, "id"],
   ["any_news", { threads: id }, "threads"], // it would have listed them all
   ["support_inbox", { id }, "id"],
-  ["support_note", { thread: id, text: "Look.", tags: ["helper"] }, "tags"], // it would have handed it to nobody
-  ["support_answer", { thread: id, after: id, text: "Fixed.", draft: true }, "draft"], // it would have been sent
-  ["support_approve", { thread: id, after: id, answer: id, text: "but say Monday" }, "text"], // it would have gone out as it was
-  ["support_approve", { thread: id, after: "the last", answer: id }, "after"],
+  ["support_note", { id, thread: id, text: "Look.", tags: ["helper"] }, "tags"], // it would have handed it to nobody
+  ["support_answer", { id, thread: id, after: id, text: "Fixed.", draft: true }, "draft"], // it would have been sent
+  ["support_approve", { id, thread: id, after: id, answer: id, text: "but say Monday" }, "text"], // it would have gone out as it was
+  ["support_approve", { id, thread: id, after: "the last", answer: id }, "after"],
 ])("%s refuses %j, and says which part", async (name, args, part) => {
   for (const { client } of clients) expect(await refusal(client, name, args)).toMatch(new RegExp(`^(?!NOT REFUSED).*\\b${part}\\b`, "s"));
   expect(await sql.query("SELECT text FROM ask_us.entries")).toEqual([]);

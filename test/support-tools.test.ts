@@ -25,6 +25,8 @@ beforeEach(async () => {
   user = randomUUID();
 });
 
+/** They need an id, which most tests say nothing about. */
+const writes = ["tell_the_makers", "support_note", "support_answer", "support_approve"];
 const Said = z.object({ content: z.tuple([z.object({ text: z.string() })]), isError: z.boolean().optional() });
 async function connect(as: Parameters<typeof supportTools>[1]["as"]) {
   const server = new McpServer({ name: "app", version: "1" });
@@ -33,7 +35,7 @@ async function connect(as: Parameters<typeof supportTools>[1]["as"]) {
   const [here, there] = InMemoryTransport.createLinkedPair();
   await Promise.all([server.connect(there), client.connect(here)]);
   const call = async (name: string, input: Record<string, unknown> = {}) => {
-    const { content: [{ text }], isError } = Said.parse(await client.callTool({ name, arguments: input }));
+    const { content: [{ text }], isError } = Said.parse(await client.callTool({ name, arguments: writes.includes(name) ? { id: randomUUID(), ...input } : input }));
     return isError ? `ERROR ${text}` : text;
   };
   return { client, call };
@@ -41,7 +43,7 @@ async function connect(as: Parameters<typeof supportTools>[1]["as"]) {
 const sam = () => connect(makers.support({ id: "1", name: "Sam", reaches: "all" }));
 const mina = () => askUs(makers).for({ id: user, name: "Mina" });
 const send = async (text: string) => {
-  const sent = await mina().send({ text });
+  const sent = await mina().send({ id: randomUUID(), text });
   if (!sent.ok) throw new Error(sent.code);
   return { thread: sent.value.thread, after: sent.value.entry.id };
 };
@@ -142,4 +144,18 @@ test("what sends says so to the agent's app, which can ask the human each time",
     ["support_answer", false, true],
     ["support_approve", false, true],
   ]);
+});
+
+test("what is sent twice with the same id is kept once, and gets the same answer", async () => {
+  const { call } = await sam();
+  const { thread, after } = await send("Is it there twice?");
+  for (const [tool, args] of [["support_note", { thread, text: "Looking." }], ["support_answer", { thread, text: "Once." }]] as const) {
+    const last = tool === "support_note" ? {} : { after: z.uuid().parse(/The last entry is ([\w-]+)/.exec(await call("support_inbox", { thread }))?.[1] ?? after) };
+    const same = { id: randomUUID(), ...args, ...last };
+    const first = await call(tool, same);
+    expect(first).not.toContain("ERROR");
+    expect(await call(tool, same)).toBe(first);
+  }
+  const log = await call("support_inbox", { thread });
+  expect([log.split("Looking.").length, log.split("Once.").length]).toEqual([2, 2]);
 });

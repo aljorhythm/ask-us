@@ -54,7 +54,7 @@ client covers the app's side of it, always for one reporter:
 
     const mina = askUs({ url, key }).for({ id: "u2", name: "Mina" });
 
-    mina.send({ text, refs, thread, id })      // start a thread, or add to one: { thread, entry, since }
+    mina.send({ id, text, refs, thread })      // start a thread, or add to one: { thread, entry, since }
     mina.threads({ news: true })               // theirs: the first and last entry of each. news: only where someone wrote since
     mina.thread(id)                            // one, with its whole log
     mina.forget()                              // delete everything of theirs
@@ -255,8 +255,9 @@ them only (`supportTools`). What the agent sees:
 ### What the package promises
 
 - **Two settings and one function:** the address, the key, and who is signed in. Everything else has a default.
-- **It tries a failure once more,** with the same id, so nothing is kept twice. To try again later, the app gives an `id` of its
-  own and sends the same one.
+- **It tries a failure once more,** with the same id, so nothing is kept twice.
+- **Whoever writes a message gives its `id`,** here and in every tool, as in [the API](#the-api-in-the-first-version). ask-us never makes one for them: it would be
+  new on each try, and a message whose answer got lost would be kept twice.
 - **It runs on the app's server only,** since it holds the key, and sends that key to the one address it was given.
 - **It is thin:** types, and calls to the HTTP API. The log, access and storage stay in the service.
 

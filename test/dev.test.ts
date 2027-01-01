@@ -9,7 +9,7 @@ test("an ask-us to try, with support's side on a path of the app's", async () =>
   const dev = await devAskUs(new PGlite(), { at: "/ask-us-support" });
   try {
     const mina = askUs(dev).for({ id: "u2", name: "Mina" });
-    const sent = await mina.send({ text: "My chart is empty." });
+    const sent = await mina.send({ id: randomUUID(), text: "My chart is empty." });
     if (!sent.ok) throw new Error(sent.code);
 
     const at = "https://app.example/ask-us-support";

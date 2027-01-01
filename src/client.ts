@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { setTimeout as wait } from "node:timers/promises";
 import { z } from "zod";
 import { Known, reach, wrongWith, type Copy, type Reporter } from "./reach.ts";
@@ -29,8 +28,11 @@ export type Listed = z.infer<typeof Listed>;
 export type Thread = z.infer<typeof Thread>;
 
 export type Message = {
-  /** Made up once for this message. Give your own to send it again later and have it kept once. */
-  id?: string;
+  /**
+   * A UUID that whoever writes the message makes up for it, before it's sent: a form when it opens, and not when its button is pressed. However often
+   * it's sent with the same one, it's kept once.
+   */
+  id: string;
   /** The thread to add to. Left out, it starts one. */
   thread?: string;
   text?: string;
@@ -43,7 +45,7 @@ export type Message = {
 // What an app passes in, which in JavaScript can be anything. An id that isn't one never becomes part of an address.
 const Id = z.uuid();
 const Message = z.strictObject({
-  id: Id.optional(), thread: Id.optional(), text: z.string().optional(), refs: z.array(z.object({ kind: z.string(), ref: z.string() })).optional(),
+  id: Id, thread: Id.optional(), text: z.string().optional(), refs: z.array(z.object({ kind: z.string(), ref: z.string() })).optional(),
   data: z.record(z.string(), z.unknown()).optional(), to: z.array(z.string()).optional(),
 });
 const unusable = (what: string, error: z.ZodError): Failed => ({ ok: false, code: "invalid", message: `${what} ${error.issues.map(({ path, message }) => [path.join("."), message].filter(Boolean).join(": ")).join(". ")}` });
@@ -66,7 +68,7 @@ export function askUs(copy: Copy) {
         async send(message: Message): Promise<Result<{ thread: string; entry: Entry; since: Entry[] }>> {
           const { data, error } = Message.safeParse(message);
           if (error) return unusable("Nothing was sent: the app gave something that can't be.", error);
-          const { id = randomUUID(), thread, ...said } = data;
+          const { id, thread, ...said } = data;
           const body = { id, ...said };
           if (thread !== undefined) return call("POST", `/threads/${thread}/log`, (kept) => ({ thread, ...z.object({ entry: Entry, since: z.array(Entry) }).parse(kept) }), body);
           return call("POST", "/threads", (kept) => {

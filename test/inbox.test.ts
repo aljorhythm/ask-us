@@ -47,7 +47,7 @@ beforeAll(async () => {
   app = ownApp({ makers, onSupport: ["sam", "another sam"], helpers: ["kim"], web, ...(await signIn({ sql, at, provider: standIn({ at, password, people }), letIn: (id) => list.includes(id) })) });
   const feedback = askUs(makers).for({ id: "mina", name: "mina" });
   const send = async (text: string) => {
-    const sent = await feedback.send({ text });
+    const sent = await feedback.send({ id: randomUUID(), text });
     if (!sent.ok) throw new Error("not sent");
     return sent.value.thread;
   };
