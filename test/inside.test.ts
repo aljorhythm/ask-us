@@ -5,7 +5,7 @@ import { addHuman, support } from "../src/callers.ts";
 import { askUs } from "../src/client.ts";
 import { askUsMcp } from "../src/mcp.ts";
 import { askUsProxy } from "../src/proxy.ts";
-import { askUsOn } from "../src/server.ts";
+import { askUsOn, createAskUs } from "../src/server.ts";
 import type { Sql } from "../src/sql.ts";
 import { emptyDb } from "./db.ts";
 
@@ -61,4 +61,13 @@ test("one that never answers is given up on", async () => {
   const { Known, reach } = await import("../src/reach.ts");
   const never = { inside: () => new Promise<Response>(() => undefined) };
   await expect(reach(never, Known.parse({ id: user }), "GET", "/threads", undefined, 20)).rejects.toThrow("took too long");
+});
+
+test("what is logged when the database can't be reached says why", async () => {
+  const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const down = createAskUs({ database: "postgres://localhost:1/none" });
+  expect(await askUs(down).for({ id: user }).send({ text: "Hello." })).toMatchObject({ ok: false, code: "unreachable" });
+  expect(logged.mock.calls.map((call) => call.join(" "))).toContain("ask-us: its tables couldn't be brought up to date: ECONNREFUSED");
+  logged.mockRestore();
+  await down.close();
 });

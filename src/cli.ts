@@ -3,6 +3,7 @@ import { createInterface } from "node:readline/promises";
 import { Writable } from "node:stream";
 import pg from "pg";
 import { add, usage } from "./add.ts";
+import { reason } from "./failure.ts";
 import { migrate } from "./migrate.ts";
 import { createAskUs } from "./server.ts";
 import { Database, Port, setting } from "./setting.ts";
@@ -51,6 +52,6 @@ async function askPassword(): Promise<string> {
 try {
   await main(process.argv.slice(2));
 } catch (error) {
-  console.error(error instanceof Error ? error.message : error);
+  console.error(reason(error));
   process.exitCode = 1;
 }
