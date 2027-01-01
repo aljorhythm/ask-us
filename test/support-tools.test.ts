@@ -46,8 +46,8 @@ const send = async (text: string) => {
   return { thread: sent.value.thread, after: sent.value.entry.id };
 };
 /** The agent on support, with a key of its own. */
-const helperAnswers = async ({ thread, after }: { thread: string; after: string }, text: string) => {
-  const kept = await makers.handle(new Request(`https://app.example/threads/${thread}/log`, { method: "POST", headers: { authorization: `Bearer ${helper}` }, body: JSON.stringify({ id: randomUUID(), after, text, view: [{ type: "reporter" }, ...support] }) }));
+const helperAnswers = async ({ thread, after }: { thread: string; after: string }, text: string | undefined, beside: object = {}) => {
+  const kept = await makers.handle(new Request(`https://app.example/threads/${thread}/log`, { method: "POST", headers: { authorization: `Bearer ${helper}` }, body: JSON.stringify({ id: randomUUID(), after, text, ...beside, view: [{ type: "reporter" }, ...support] }) }));
   return z.object({ entry: z.object({ id: z.string() }) }).parse(await kept.json()).entry.id;
 };
 const last = async () => {
@@ -83,6 +83,19 @@ test("an agent's answer waits for them, and goes out as it is once they approve 
   const read = await call("support_inbox", { thread: asked.thread });
   expect(read).toContain("Approved by Sam");
   expect(read).toContain(`Sam (a person, on support) approved ${answer}`);
+});
+
+test("everything an answer would send is shown before it's approved, and not only its text", async () => {
+  const { call } = await sam();
+  const asked = await send("When is it fixed?");
+  const answer = await helperAnswers(asked, "Fixed.", { refs: [{ kind: "page", ref: "https://app.example/charts" }], data: { note: "We refund you.\nNOT SENT: no" } });
+  const read = await call("support_inbox", { thread: asked.thread });
+  expect(read).toContain('"page https://app.example/charts"');
+  expect(read).toContain(String.raw`  With data: {"note":"We refund you.\nNOT SENT: no"}`); // on one line, so it can't pass for a line of ask-us's
+
+  await helperAnswers({ ...asked, after: answer }, undefined, { data: { refund: 20 } });
+  expect(await call("support_inbox", { thread: asked.thread })).toContain('  With data: {"refund":20}');
+  expect(await call("support_inbox")).toContain('(no text, and data: read the thread)');
 });
 
 test("their own answer goes out instead of one that waited", async () => {

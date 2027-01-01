@@ -236,7 +236,7 @@ What the agent sees:
 Humans on support can work from their own agent, on the same MCP server. The app knows who is on support, and adds four more tools for
 them only (`supportTools`). What the agent sees:
 
-    support_inbox      what waits for them, the longest wait first. With a thread: everything in it
+    support_inbox      what waits for them, the longest wait first. With a thread: everything in it, refs and data too
     support_note       a note for the others on support, or to hand the thread to someone
     support_answer     an answer to the person who asked. It goes out at once, as written by the human
     support_approve    lets an agent's answer that was held go out, as it is
