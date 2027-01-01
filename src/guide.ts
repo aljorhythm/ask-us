@@ -44,6 +44,13 @@ What waits for you, the longest wait first
   "needsApproval" has the answers that wait for a human's approval, and why, whatever was written after them.
   "messages" is how many there are: the list has only the first and the last.
 
+An agent: take the next one instead, so that no other session of yours does the same work
+  POST /threads/next
+  Ask-Us-Session: <what your harness calls this session, such as CLAUDE_CODE_SESSION_ID>
+  It's the longest wait that nobody has, with all you may view, or null when there is none. Send the header on every call. The thread is
+  this session's until you answer it or hand it on, or for five minutes after your last call about it: read it again if you need longer.
+  Another session, or another agent, that writes there gets "taken", and "retryAt". Then take another. A human can always write.
+
 What waits for a reply from the reporter, or for someone else on support
   GET /threads?waitingOn=reporter
   GET /threads?waitingOn=<name>
