@@ -107,7 +107,8 @@ export async function authorise(sql: Query, header: string | null): Promise<Call
   const [scheme, value = ""] = (header ?? "").split(" ");
   if (scheme === "Bearer") return find(sql, "type <> 'human support' AND secret = $1", hashKey(value));
   if (scheme !== "Basic") return undefined;
-  const [, name = "", password = ""] = /^([^:]*):(.*)$/s.exec(Buffer.from(value, "base64").toString("utf8")) ?? [];
+  const [, name, password] = /^([^:\0]+):([^\0]*)$/.exec(Buffer.from(value, "base64").toString("utf8")) ?? [];
+  if (name === undefined || password === undefined) return undefined; // not a username and a password: nobody's
   const rows = z.array(Row).parse(await sql.query("SELECT * FROM ask_us.callers WHERE type = 'human support' AND name = $1", [name]));
   // A name that isn't there costs the same time as a wrong password.
   const right = await isPassword(password, rows[0]?.secret ?? nobody);
