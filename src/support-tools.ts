@@ -24,13 +24,14 @@ const Whole = z.object({ id: z.string(), reporter: Actor, waitingOn: z.array(z.s
 const Listed = z.object({ id: z.string(), reporter: Actor, needsApproval: z.array(Entry), messages: z.number(), first: Entry, last: Entry });
 const Refusal = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
-const thread = z.string().describe("The thread, from support_inbox.");
-const after = z.string().describe("The id of the last entry you read in the thread. If something was added since, this is refused: read it again.");
+// Strict: an argument that isn't one is refused. Ignored, a misspelt `to` would hand the thread to nobody, and nobody would know.
+const thread = z.uuid().describe("The thread, from support_inbox.");
+const after = z.uuid().describe("The id of the last entry you read in the thread. If something was added since, this is refused: read it again.");
 const to = z.array(z.string()).optional();
-const Asked = z.object({ thread: z.string().optional().describe("One thread, to read everything in it. Left out: all that wait for the person you work for, the longest wait first.") });
-const Note = z.object({ thread, text: z.string().min(1).max(4000), to: to.describe('Who on support should act next, by name, or "support" for all of it. Left out, nothing changes about who has it.') });
-const Reply = z.object({ thread, after, text: z.string().min(1).max(4000).describe("What they will read, as the person you work for agreed to it."), to: to.describe('Who has to do more: "reporter" when you need their reply, or a name on support when this promises something, so that they\'re reminded of it. Left out: nobody.') });
-const Approve = z.object({ thread, after, answer: z.string().describe("The id of the answer that waits for approval.") });
+const Asked = z.strictObject({ thread: z.uuid().optional().describe("One thread, to read everything in it. Left out: all that wait for the person you work for, the longest wait first.") });
+const Note = z.strictObject({ thread, text: z.string().min(1).max(4000), to: to.describe('Who on support should act next, by name, or "support" for all of it. Left out, nothing changes about who has it.') });
+const Reply = z.strictObject({ thread, after, text: z.string().min(1).max(4000).describe("What they will read, as the person you work for agreed to it."), to: to.describe('Who has to do more: "reporter" when you need their reply, or a name on support when this promises something, so that they\'re reminded of it. Left out: nobody.') });
+const Approve = z.strictObject({ thread, after, answer: z.uuid().describe("The id of the answer that waits for approval.") });
 
 /** Adds support's four tools to an app's own MCP server, for the human who is signed in: what they send is sent as them. */
 export function supportTools(server: ToolServer, { as }: SupportOptions): void {

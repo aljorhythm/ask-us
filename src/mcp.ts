@@ -17,15 +17,16 @@ export type ToolOptions = {
   readOnly?: boolean;
 };
 
-const Told = z.object({
+// Strict: an argument that isn't one is refused. Ignored, a misspelt `thread` would start a new one, and nobody would know.
+const Told = z.strictObject({
   text: z.string().min(1).max(4000).describe("What the person said, in their own words. What you add yourself, such as what you tried, goes after it and says that it's from you, their agent. If they want a person to answer, and not an agent, say so here."),
-  thread: z.string().optional().describe("To add to something they said before: its thread, from any_news. Left out, it starts a new one: use one for each matter."),
+  thread: z.uuid().optional().describe("To add to something they said before: its thread, from any_news. Left out, it starts a new one: use one for each matter."),
   to: z.array(z.string()).optional().describe('Only when adding to a thread. Leave it out, and it goes to whoever asked them something, or else to all of support. To call someone who answered in this thread, give their name: ["Sam"]. When nothing more is needed, such as after a "thanks": [].'),
-  refs: z.array(z.object({ kind: z.string(), ref: z.string() })).optional().describe('What it\'s about, if you know: [{"kind": "page", "ref": "https://..."}].'),
+  refs: z.array(z.strictObject({ kind: z.string(), ref: z.string() })).optional().describe('What it\'s about, if you know: [{"kind": "page", "ref": "https://..."}].'),
   id: z.uuid().optional().describe("Only to try again: the id you were told to use. It's kept once, however often it's sent."),
 });
-const Asked = z.object({
-  thread: z.string().optional().describe("One thread, to read everything in it. Left out: all of theirs, the latest first."),
+const Asked = z.strictObject({
+  thread: z.uuid().optional().describe("One thread, to read everything in it. Left out: all of theirs, the latest first."),
 });
 
 /** Adds the two tools to an app's own MCP server: `tell_the_makers` and `any_news`, for whoever is signed in. */
