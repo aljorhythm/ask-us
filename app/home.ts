@@ -12,6 +12,7 @@ const css = `
   main { max-width: 66rem; margin: 0 auto; padding: 0 1.25rem }
   header { padding: 4.5rem 0 2.5rem; max-width: 46rem }
   header p:first-child { display: flex; align-items: center; gap: .6rem; margin: 0; font-weight: 700; font-size: 1.15rem }
+  header a { margin-left: auto; font-size: 1rem; font-weight: 400 }
   h1 { font-size: clamp(2rem, 6vw, 3.4rem); letter-spacing: -.02em; margin: 1.5rem 0 1rem }
   header p { font-size: 1.15rem; color: var(--soft); margin: 0 }
   header p:first-child { color: var(--ink) }
@@ -42,7 +43,7 @@ const css = `
 export const home = ({ mcp, open }: { mcp: string; open: boolean }) => html({ title: "ask-us: hear what your app is missing", css, body: `<meta name="description" content="Your users' agents can tell you what your app is missing, and bring your answer back.">
 <main>
 <header>
-<p><img src="/favicon.svg" width="36" height="36" alt="">ask-us</p>
+<p><img src="/favicon.svg" width="36" height="36" alt="">ask-us<a href="/app">Sign in</a></p>
 <h1>Your users' agents can tell you what your app is missing</h1>
 <p>And bring your answer back. Inside your app, free and open source.</p>
 </header>
