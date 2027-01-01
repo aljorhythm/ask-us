@@ -5,6 +5,7 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { home } from "./home.ts";
 import { icon, icons } from "./icon.ts";
+import { inbox, notOnSupport, Place } from "./inbox.ts";
 import { askUs } from "../src/client.ts";
 import { feedbackTools, supportTools, type ToolServer } from "../src/mcp.ts";
 import type { askUsOn } from "../src/server.ts";
@@ -45,6 +46,12 @@ export type AppOptions = {
   helpers?: string[];
   /** What someone who isn't signed in is told. */
   signInFirst?: () => Response;
+  /** Signing in with a browser, for the pages where support reads the threads. Without it there are none. */
+  browser?: {
+    signedIn: (request: Request) => Promise<Person | undefined>;
+    /** The page that asks them to sign in, and sends them on to where they were going. Left out where everyone is signed in already. */
+    signInFirst?: (next: Place | undefined) => Response;
+  };
   /** The addresses that signing in has of its own. */
   route?: (request: Request) => Promise<Response | undefined>;
   /** Which commit this is, for /health. */
@@ -58,8 +65,13 @@ export type AppOptions = {
 const notSignedIn = () => new Response("Sign in first.\n", { status: 401 });
 
 /** Its home page, its MCP server at /mcp, and support's API at /support for agents with a key. */
-export function ownApp({ makers, signedIn, onSupport, helpers = [], signInFirst = notSignedIn, route, commit = "unknown", mcp, open = false }: AppOptions): (request: Request) => Promise<Response> {
+export function ownApp({ makers, signedIn, onSupport, helpers = [], signInFirst = notSignedIn, browser, route, commit = "unknown", mcp, open = false }: AppOptions): (request: Request) => Promise<Response> {
   const feedback = askUs(makers);
+  /** Them as someone on support, or nothing if they aren't on it. */
+  const asSupport = (person: Person) => {
+    const reaches = onSupport.includes(person.id) ? "all" : helpers.includes(person.id) ? "tagged" : undefined;
+    return reaches && makers.support({ ...person, reaches });
+  };
   return async (request) => {
     const url = new URL(request.url);
     if (url.pathname === "/health") {
@@ -74,6 +86,12 @@ export function ownApp({ makers, signedIn, onSupport, helpers = [], signInFirst 
     const signing = await route?.(request);
     if (signing) return signing;
     if (url.pathname === "/") return home({ mcp: mcp ?? `${url.origin}/mcp`, open });
+    if (browser && request.method === "GET" && /^\/app(\/|$)/.test(url.pathname)) {
+      const person = await browser.signedIn(request);
+      if (!person) return browser.signInFirst?.(Place.safeParse(url.pathname).data) ?? notSignedIn();
+      const as = asSupport(person);
+      return as ? inbox(url, { as, name: person.name, signOut: browser.signInFirst !== undefined }) : notOnSupport(person.name);
+    }
     if (url.pathname !== "/mcp") return new Response("There is nothing here. An agent connects to /mcp.\n", { status: 404 });
     const person = await signedIn(request);
     if (!person) return signInFirst();
@@ -81,8 +99,8 @@ export function ownApp({ makers, signedIn, onSupport, helpers = [], signInFirst 
       const server = new McpServer({ name: "ask-us", version: "1.0.0", icons });
       docsTool(server);
       feedbackTools(server, { feedback, reporter: person });
-      const reaches = onSupport.includes(person.id) ? "all" : helpers.includes(person.id) ? "tagged" : undefined;
-      if (reaches) supportTools(server, { as: makers.support({ ...person, reaches }) });
+      const as = asSupport(person);
+      if (as) supportTools(server, { as });
       return server;
     }).fetch(request);
   };

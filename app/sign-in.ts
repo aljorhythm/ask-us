@@ -4,6 +4,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { z } from "zod";
 import { readBody } from "../src/body.ts";
 import type { Sql } from "../src/sql.ts";
+import { Place } from "./inbox.ts";
 import { escape, hidden, page } from "./page.ts";
 
 /** `id` never changes. `name` is what they're called there now. */
@@ -36,6 +37,9 @@ const Trade = z.object({ grant_type: z.literal("authorization_code"), code: z.st
 type Asked = z.infer<typeof Asked>;
 
 const cookie = "__Host-ask_us_sign_in";
+const signedInCookie = "__Host-ask_us_signed_in";
+const set = (name: string, value: string, seconds: number) => ({ "set-cookie": `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${String(seconds)}` });
+const lasts = 90 * 24 * 60 * 60; // seconds
 const hash = (text: string) => createHash("sha256").update(text).digest("base64url");
 const secret = () => randomBytes(32).toString("base64url");
 
@@ -59,7 +63,8 @@ export function keptBriefly<T>() {
 
 export async function signIn({ sql, at, provider, letIn }: SignInOptions) {
   await sql.run("CREATE SCHEMA IF NOT EXISTS ask_us_app; CREATE TABLE IF NOT EXISTS ask_us_app.sign_ins (token text PRIMARY KEY, person text NOT NULL, name text NOT NULL, at timestamptz NOT NULL DEFAULT now())");
-  const underWay = keptBriefly<Asked>();
+  /** An agent asks for a code, or a browser for one of our own pages. */
+  const underWay = keptBriefly<{ agent: Asked } | { next: Place }>();
   const allowed = keptBriefly<{ asked: Asked; person: Person }>();
 
   const ask = (url: URL) => {
@@ -72,30 +77,70 @@ export async function signIn({ sql, at, provider, letIn }: SignInOptions) {
   const sendOn = async (request: Request) => {
     const asked = Asked.safeParse(await form(request));
     if (request.headers.get("origin") !== at || !asked.success || !clientOf(asked.data)) return page(wrong, 400);
-    const state = underWay.put(asked.data);
-    return to(provider.start(state), { "set-cookie": `${cookie}=${state}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600` });
+    return start({ agent: asked.data });
+  };
+
+  const sendOnInBrowser = async (request: Request) => {
+    const next = Place.safeParse((await form(request)).next);
+    return request.headers.get("origin") === at && next.success ? start({ next: next.data }) : page(wrong, 400);
+  };
+
+  const start = (what: { agent: Asked } | { next: Place }) => {
+    const state = underWay.put(what);
+    return to(provider.start(state), set(cookie, state, 600));
   };
 
   const comeBack = async (request: Request, url: URL) => {
     const state = url.searchParams.get("state") ?? "";
     const same = (request.headers.get("cookie") ?? "").split("; ").includes(`${cookie}=${state}`);
-    const asked = same ? underWay.take(state) : undefined;
-    if (!asked) return page(wrong, 400);
+    const found = same ? underWay.take(state) : undefined;
+    if (!found) return page(wrong, 400);
+    const person = await whoCameBack(url.searchParams.get("code"));
+    if ("next" in found) {
+      if ("error" in person) return page(`<h1>You aren't signed in</h1><p>${escape(person.why)}</p><p><a href="${found.next}">Try again</a></p>`, 403);
+      return to(found.next, set(signedInCookie, await keep(person), lasts));
+    }
+    const asked = found.agent;
     const back = (answer: Record<string, string>) => {
       const there = new URL(asked.redirect_uri);
       for (const [name, value] of Object.entries({ ...answer, ...(asked.state && { state: asked.state }) })) there.searchParams.set(name, value);
-      return to(there.href, { "set-cookie": `${cookie}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0` });
+      return to(there.href, set(cookie, "", 0));
     };
-    const code = url.searchParams.get("code");
+    return "error" in person ? back({ error: person.error, error_description: person.why }) : back({ code: allowed.put({ asked, person }) });
+  };
+
+  const whoCameBack = async (code: string | null): Promise<Person | { error: string; why: string }> => {
     let person: Person | undefined;
     try {
       person = code ? await provider.finish(code) : undefined;
     } catch {
-      return back({ error: "server_error", error_description: "Signing in didn't work just now. Try again in a while." });
+      return { error: "server_error", why: "Signing in didn't work just now. Try again in a while." };
     }
-    if (!person) return back({ error: "access_denied", error_description: "You didn't sign in." });
-    if (!letIn(person.id)) return back({ error: "access_denied", error_description: "ask-us isn't open to everyone yet." });
-    return back({ code: allowed.put({ asked, person }) });
+    if (!person) return { error: "access_denied", why: "You didn't sign in." };
+    return letIn(person.id) ? person : { error: "access_denied", why: "ask-us isn't open to everyone yet." };
+  };
+
+  /** Keeps a sign-in, and gives back its token: once, since only a hash is kept. */
+  const keep = async ({ id, name }: Person): Promise<string> => {
+    const token = secret();
+    await sql.query("DELETE FROM ask_us_app.sign_ins WHERE at < now() - interval '90 days'");
+    await sql.query("INSERT INTO ask_us_app.sign_ins (token, person, name) VALUES ($1, $2, $3)", [hash(token), id, name]);
+    return token;
+  };
+
+  const whose = async (token: string | undefined): Promise<Person | undefined> => {
+    if (!token) return undefined;
+    const rows = await sql.query("SELECT person AS id, name FROM ask_us_app.sign_ins WHERE token = $1 AND at > now() - interval '90 days'", [hash(token)]);
+    const [person] = z.array(z.object({ id: z.string(), name: z.string() })).parse(rows);
+    return person && letIn(person.id) ? person : undefined;
+  };
+
+  const inCookie = (request: Request) => (request.headers.get("cookie") ?? "").split("; ").find((c) => c.startsWith(`${signedInCookie}=`))?.slice(signedInCookie.length + 1);
+
+  const signOut = async (request: Request) => {
+    if (request.headers.get("origin") !== at) return page(wrong, 400);
+    await sql.query("DELETE FROM ask_us_app.sign_ins WHERE token = $1", [hash(inCookie(request) ?? "")]);
+    return to("/", set(signedInCookie, "", 0));
   };
 
   const trade = async (request: Request) => {
@@ -106,20 +151,20 @@ export async function signIn({ sql, at, provider, letIn }: SignInOptions) {
     if (!found || found.asked.client_id !== client_id || found.asked.redirect_uri !== redirect_uri || found.asked.code_challenge !== hash(code_verifier)) {
       return Response.json({ error: "invalid_grant" }, { status: 400 });
     }
-    const token = secret();
-    await sql.query("DELETE FROM ask_us_app.sign_ins WHERE at < now() - interval '90 days'");
-    await sql.query("INSERT INTO ask_us_app.sign_ins (token, person, name) VALUES ($1, $2, $3)", [hash(token), found.person.id, found.person.name]);
-    return Response.json({ access_token: token, token_type: "Bearer", expires_in: 90 * 24 * 60 * 60 }, { headers: { "cache-control": "no-store" } });
+    return Response.json({ access_token: await keep(found.person), token_type: "Bearer", expires_in: lasts }, { headers: { "cache-control": "no-store" } });
   };
 
   return {
     /** Who this request is from, by the token their agent got. A token lasts 90 days. */
     async signedIn(request: Request): Promise<Person | undefined> {
       const [, token] = /^Bearer (\S+)$/i.exec(request.headers.get("authorization") ?? "") ?? [];
-      if (!token) return undefined;
-      const rows = await sql.query("SELECT person AS id, name FROM ask_us_app.sign_ins WHERE token = $1 AND at > now() - interval '90 days'", [hash(token)]);
-      const [person] = z.array(z.object({ id: z.string(), name: z.string() })).parse(rows);
-      return person && letIn(person.id) ? person : undefined;
+      return whose(token);
+    },
+    /** The same for a browser, by its cookie. That never opens the MCP server, which another site could then have it send to. */
+    browser: {
+      signedIn: (request: Request) => whose(inCookie(request)),
+      signInFirst: (next: Place = "/app") => page(`<h1>Support's threads</h1><p>For ask-us's makers, and whoever helps them: what people told them, and what was answered.</p>
+<form method="post" action="/sign-in">${hidden({ next })}<button>${escape(provider.title)}</button></form>`, 401),
     },
     /** What tells an agent that it has to sign in, and where. */
     signInFirst: () => new Response("Sign in first.\n", { status: 401, headers: { "www-authenticate": `Bearer resource_metadata="${at}/.well-known/oauth-protected-resource/mcp"` } }),
@@ -145,6 +190,8 @@ export async function signIn({ sql, at, provider, letIn }: SignInOptions) {
         case "GET /oauth/authorize": return ask(url);
         case "POST /oauth/authorize": return sendOn(request);
         case "GET /oauth/callback": return comeBack(request, url);
+        case "POST /sign-in": return sendOnInBrowser(request);
+        case "POST /sign-out": return signOut(request);
         case "POST /oauth/token": return trade(request);
         default: return provider.route?.(request);
       }
@@ -196,7 +243,7 @@ const to = (location: string, headers: Record<string, string> = {}) => new Respo
 
 export const form = async (request: Request) => Object.fromEntries(new URLSearchParams(await readBody(request) ?? ""));
 
-const wrong = "<h1>This sign-in can't go on</h1><p>It may be too old, or from another browser. Start again from your agent.</p>";
+const wrong = "<h1>This sign-in can't go on</h1><p>It may be too old, or from another browser. Start again from where you began.</p>";
 
 const consent = (client: string, asked: Asked, title: string) => `<h1>Let <strong>${escape(client)}</strong> use ask-us as you?</h1>
 <p>It can read ask-us's docs, tell its makers what you ask it to, and read you their answers. If you're one of the makers, it can also read what people wrote, and answer them as you.</p>

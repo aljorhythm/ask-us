@@ -8,7 +8,7 @@ export type SupportOptions = {
 };
 
 const Actor = z.object({ type: z.enum(["reporter", "agent support", "human support"]), name: z.string().optional(), identity: z.object({ id: z.string() }) });
-const Entry = z.object({
+export const Entry = z.object({
   id: z.uuid(),
   at: z.coerce.date(),
   actor: Actor,
@@ -20,11 +20,13 @@ const Entry = z.object({
   approval: z.object({ why: z.string().optional(), by: z.string().optional() }).optional(),
   approves: z.object({ id: z.uuid() }).optional(),
 });
-type Entry = z.infer<typeof Entry>;
+export type Entry = z.infer<typeof Entry>;
 const Taken = z.object({ by: z.string(), session: z.string().optional(), until: z.coerce.date() }).optional();
-const Whole = z.object({ id: z.uuid(), reporter: Actor, waitingOn: z.array(z.string()), needsApproval: z.array(Entry), taken: Taken, log: z.array(Entry) });
-const Listed = z.object({ id: z.uuid(), reporter: Actor, needsApproval: z.array(Entry), messages: z.number(), first: Entry, last: Entry });
-const Refusal = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
+export const Whole = z.object({ id: z.uuid(), reporter: Actor, waitingOn: z.array(z.string()), needsApproval: z.array(Entry), taken: Taken, log: z.array(Entry) });
+export type Whole = z.infer<typeof Whole>;
+export const Listed = z.object({ id: z.uuid(), reporter: Actor, waitingOn: z.array(z.string()), needsApproval: z.array(Entry), messages: z.number(), first: Entry, last: Entry });
+export type Listed = z.infer<typeof Listed>;
+export const Refusal = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 
 // Strict: an argument that isn't one is refused. Ignored, a misspelt `to` would hand the thread to nobody, and nobody would know.
 const thread = z.uuid().describe("The thread, from support_inbox.");
