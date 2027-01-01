@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { expect, test } from "vitest";
 import { ownApp } from "../app/app.ts";
@@ -30,7 +31,7 @@ test("ask-us's own app: its docs, telling its makers, and support's tools for it
   expect(JSON.stringify(missing)).toContain("- Approval");
   const kim = await connect("kim");
   expect((await kim.listTools()).tools.map((t) => t.name)).toContain("support_answer");
-  await mina.callTool({ name: "tell_the_makers", arguments: { text: "How do I limit it?" } });
+  await mina.callTool({ name: "tell_the_makers", arguments: { id: randomUUID(), text: "How do I limit it?" } });
   expect(JSON.stringify(await kim.callTool({ name: "support_inbox", arguments: {} }))).toContain("Nothing waits for you."); // a helper sees what they're tagged in
   expect(JSON.stringify(await sam.callTool({ name: "support_inbox", arguments: {} }))).toContain("How do I limit it?");
 

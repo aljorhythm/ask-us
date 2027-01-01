@@ -1,7 +1,6 @@
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { Listed, Refusal, Whole, type Entry } from "./support-reads.ts";
-import { minute, quoted, say, type Answer, type ToolServer } from "./tools.ts";
+import { messageId, minute, quoted, say, type Answer, type ToolServer } from "./tools.ts";
 
 export type SupportOptions = {
   /** Who is signed in, as someone on support: `makers.support({ id: user.id, name: "Sam" })`. Only for whom the app knows to be on it. */
@@ -13,15 +12,15 @@ const thread = z.uuid().describe("The thread, from support_inbox.");
 const after = z.uuid().describe("The id of the last entry you read in the thread. If something was added since, this is refused: read it again.");
 const to = z.array(z.string()).optional();
 const Asked = z.strictObject({ thread: z.uuid().optional().describe("One thread, to read everything in it. Left out: all that wait for the person you work for, the longest wait first.") });
-const Note = z.strictObject({ thread, text: z.string().min(1).max(4000), to: to.describe('Who on support should act next, by name, or "support" for all of it. Left out, nothing changes about who has it.') });
-const Reply = z.strictObject({ thread, after, text: z.string().min(1).max(4000).describe("What they will read, as the person you work for agreed to it."), to: to.describe('Who has to do more: "reporter" when you need their reply, or a name on support when this promises something, so that they\'re reminded of it. Left out: nobody.') });
-const Approve = z.strictObject({ thread, after, answer: z.uuid().describe("The id of the answer that waits for approval.") });
+const Note = z.strictObject({ id: messageId, thread, text: z.string().min(1).max(4000), to: to.describe('Who on support should act next, by name, or "support" for all of it. Left out, nothing changes about who has it.') });
+const Reply = z.strictObject({ id: messageId, thread, after, text: z.string().min(1).max(4000).describe("What they will read, as the person you work for agreed to it."), to: to.describe('Who has to do more: "reporter" when you need their reply, or a name on support when this promises something, so that they\'re reminded of it. Left out: nobody.') });
+const Approve = z.strictObject({ id: messageId, thread, after, answer: z.uuid().describe("The id of the answer that waits for approval.") });
 
 /** Adds support's four tools to an app's own MCP server, for the human who is signed in: what they send is sent as them. */
 export function supportTools(server: ToolServer, { as }: SupportOptions): void {
   const call = async <T>(path: string, answer: (body: unknown) => T, body?: object): Promise<{ ok: true; value: T } | { ok: false; answer: Answer }> => {
     try {
-      const response = await as.inside(new Request(`http://ask-us${path}`, body ? { method: "POST", body: JSON.stringify({ id: randomUUID(), ...body }) } : {}));
+      const response = await as.inside(new Request(`http://ask-us${path}`, body ? { method: "POST", body: JSON.stringify(body) } : {}));
       const got: unknown = await response.json();
       if (response.ok) return { ok: true, value: answer(got) };
       const { code, message } = Refusal.parse(got).error;
@@ -29,7 +28,7 @@ export function supportTools(server: ToolServer, { as }: SupportOptions): void {
     } catch {
       // Said below, the same for whatever went wrong: the app's log has it.
     }
-    return refused(body ? "Something went wrong, and this may not have been kept. Read the thread before you try again." : "Something went wrong. Try again in a while.");
+    return refused(body ? "Something went wrong, and this may not have been kept. To try again in a while, send exactly the same, with the same id. It's kept once." : "Something went wrong. Try again in a while.");
   };
   const add = (id: string, body: object) => call(`/threads/${encodeURIComponent(id)}/log`, (kept) => z.object({ entry: z.object({ waitingOn: z.array(z.string()) }) }).parse(kept).entry.waitingOn, body);
 
@@ -93,8 +92,8 @@ Show them its whole text and why it was held, and approve it only when they say 
     inputSchema: Approve,
     annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
   }, async (input) => {
-    const { thread, after, answer } = Approve.parse(input);
-    return done("Approved, and sent.", await add(thread, { after, approve: answer }));
+    const { id, thread, after, answer } = Approve.parse(input);
+    return done("Approved, and sent.", await add(thread, { id, after, approve: answer }));
   });
 }
 

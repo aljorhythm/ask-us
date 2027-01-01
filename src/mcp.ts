@@ -1,9 +1,8 @@
-import { randomUUID } from "node:crypto";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { askUs, type Entry, type Failed, type Listed } from "./client.ts";
 import { signedIn, type Copy, type Reporter } from "./reach.ts";
-import { minute, quoted, say, type Answer, type ToolServer } from "./tools.ts";
+import { messageId, minute, quoted, say, type Answer, type ToolServer } from "./tools.ts";
 
 export { supportTools, type SupportOptions } from "./support-tools.ts";
 export type { ToolServer };
@@ -23,7 +22,7 @@ const Told = z.strictObject({
   thread: z.uuid().optional().describe("To add to something they said before: its thread, from any_news. Left out, it starts a new one: use one for each matter."),
   to: z.array(z.string()).optional().describe('Only when adding to a thread. Leave it out, and it goes to whoever asked them something, or else to all of support. To call someone who answered in this thread, give their name: ["Sam"]. When nothing more is needed, such as after a "thanks": [].'),
   refs: z.array(z.strictObject({ kind: z.string(), ref: z.string() })).optional().describe('What it\'s about, if you know: [{"kind": "page", "ref": "https://..."}].'),
-  id: z.uuid().optional().describe("Only to try again: the id you were told to use. It's kept once, however often it's sent."),
+  id: messageId,
 });
 const Asked = z.strictObject({
   thread: z.uuid().optional().describe("One thread, to read everything in it. Left out: all of theirs, the latest first."),
@@ -41,7 +40,7 @@ Show the person what you would send, and send it only once they say yes. When th
     inputSchema: Told,
     annotations: { readOnlyHint: false, destructiveHint: false, openWorldHint: true },
   }, async (input) => {
-    const { id = randomUUID(), text, thread, to, refs } = Told.parse(input);
+    const { id, text, thread, to, refs } = Told.parse(input);
     const sent = await mine.send({ id, text, ...(thread !== undefined && { thread }), ...(to && { to }), ...(refs && { refs }) });
     if (!sent.ok) return notSent(sent, id);
     const { entry, since } = sent.value;
@@ -140,7 +139,7 @@ const notSent = (failure: Failed, id: string): Answer => {
   const unsure = failure.code === "unreachable" || failure.code === "broken";
   const again = unsure || failure.retryAt;
   return {
-    ...say(`${unsure ? "This may not have been sent." : "Not sent."} ${reason(failure)}`, ...(again ? [`To try again ${unsure ? "in a while" : "then"}, send exactly the same, with id ${id}. It's kept once.`] : [])),
+    ...say(`${unsure ? "This may not have been sent." : "Not sent."} ${reason(failure)}`, ...(again ? [`To try again ${unsure ? "in a while" : "then"}, send exactly the same, with the same id, ${id}. It's kept once.`] : [])),
     isError: true,
   };
 };

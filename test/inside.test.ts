@@ -21,7 +21,7 @@ afterAll(() => makers.close());
 beforeEach(() => { user = randomUUID(); });
 
 test("makes its tables at the first message, two at once too, and leaves the app's alone", async () => {
-  const both = await Promise.all(["One.", "Two."].map((text) => askUs(makers).for({ id: user, name: "Mina 図" }).send({ text })));
+  const both = await Promise.all(["One.", "Two."].map((text) => askUs(makers).for({ id: user, name: "Mina 図" }).send({ id: randomUUID(), text })));
   expect(both.map((sent) => sent.ok)).toEqual([true, true]);
   expect(await askUs(makers).for({ id: user }).threads()).toMatchObject({ value: { length: 2 } });
   expect(await sql.query("SELECT id FROM threads")).toEqual([{ id: 1 }]);
@@ -37,7 +37,7 @@ test("the proxy and the MCP server take it as they take an address and a key", a
 });
 
 test("support still needs credentials, and nobody can pass for the app", async () => {
-  const sent = await askUs(makers).for({ id: user }).send({ text: "My chart is empty." });
+  const sent = await askUs(makers).for({ id: user }).send({ id: randomUUID(), text: "My chart is empty." });
   if (!sent.ok) throw new Error(sent.code);
   await addHuman(sql, { name: "sam", password: "correct horse", shows: support, reaches: "all" });
   const read = (headers: Record<string, string>) => makers.handle(new Request(`https://app.example/threads/${sent.value.thread}`, { headers }));
@@ -50,10 +50,10 @@ test("a database that's down doesn't throw into the app, and it's tried again", 
   let down = true;
   const flaky = askUsOn({ ...sql, transaction: (work) => (down ? Promise.reject(new Error("no connection")) : sql.transaction(work)) });
   const mina = askUs(flaky).for({ id: user });
-  expect(await mina.send({ text: "Hello." })).toMatchObject({ ok: false, code: "unreachable" });
+  expect(await mina.send({ id: randomUUID(), text: "Hello." })).toMatchObject({ ok: false, code: "unreachable" });
   expect(logged).toHaveBeenCalledWith(expect.stringContaining("tables"), "no connection");
   down = false;
-  expect(await mina.send({ text: "Hello." })).toMatchObject({ ok: true });
+  expect(await mina.send({ id: randomUUID(), text: "Hello." })).toMatchObject({ ok: true });
   logged.mockRestore();
 });
 
@@ -66,7 +66,7 @@ test("one that never answers is given up on", async () => {
 test("what is logged when the database can't be reached says why", async () => {
   const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
   const down = createAskUs({ database: "postgres://localhost:1/none" });
-  expect(await askUs(down).for({ id: user }).send({ text: "Hello." })).toMatchObject({ ok: false, code: "unreachable" });
+  expect(await askUs(down).for({ id: user }).send({ id: randomUUID(), text: "Hello." })).toMatchObject({ ok: false, code: "unreachable" });
   expect(logged.mock.calls.map((call) => call.join(" "))).toContain("ask-us: its tables couldn't be brought up to date: ECONNREFUSED");
   logged.mockRestore();
   await down.close();

@@ -22,7 +22,7 @@ const feedback = askUs(copy);
 const added: string[] = [];
 feedbackTools({ registerTool: (name: string) => added.push(name) }, { feedback, reporter: { id: "u2" } });
 supportTools({ registerTool: (name: string) => added.push(name) }, { as: createAskUs({ database: "postgres://localhost/none" }).support({ id: "1", name: "Sam" }) });
-const sent = await feedback.for({ id: "u2" }).send({ text: "Hello." });
+const sent = await feedback.for({ id: "u2" }).send({ id: "3f0c2a52-6f0e-4b7e-9f0a-2d1c5b8a7e11", text: "Hello." });
 // @ts-expect-error a key is needed: this fails if the types got lost on the way
 export const noKey = () => askUs({ url: "http://localhost:1" });
 // As the README and the guide say it, with a setting that TypeScript can't know is there.

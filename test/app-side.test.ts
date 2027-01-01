@@ -48,12 +48,12 @@ describe("the client", () => {
 
   test("sends, adds, and reads the answer", async () => {
     const mina = forUser();
-    const sent = await mina.send({ text: "My chart is empty.", refs: [{ kind: "page", ref: "https://app.example/charts/42" }] });
+    const sent = await mina.send({ id: randomUUID(), text: "My chart is empty.", refs: [{ kind: "page", ref: "https://app.example/charts/42" }] });
     if (!sent.ok) throw new Error(sent.code);
     expect(sent.value.entry).toMatchObject({ text: "My chart is empty.", actor: { type: "reporter", name: "Mina 図", role: "team admin", ref: "https://app.example/people/u2" } });
     const { thread } = sent.value;
 
-    const more = await mina.send({ thread, text: "Since Monday." });
+    const more = await mina.send({ id: randomUUID(), thread, text: "Since Monday." });
     if (!more.ok) throw new Error(more.code);
     expect(more.value.thread).toBe(thread);
     expect(await mina.threads({ news: true })).toEqual({ ok: true, value: [] });
@@ -73,7 +73,7 @@ describe("the client", () => {
   });
 
   test("one reporter can't reach another's, and forgetting one leaves the other", async () => {
-    const sent = await forUser().send({ text: "Mine." });
+    const sent = await forUser().send({ id: randomUUID(), text: "Mine." });
     if (!sent.ok) throw new Error(sent.code);
     const other = askUs({ url, key }).for({ id: randomUUID() });
     expect(await other.thread(sent.value.thread)).toMatchObject({ ok: false, code: "not_found" });
@@ -84,9 +84,9 @@ describe("the client", () => {
   });
 
   test("what ask-us refuses comes back as it said it, and isn't tried again", async () => {
-    expect(await forUser().send({ text: "x".repeat(4001) })).toMatchObject({ ok: false, code: "too_long" });
+    expect(await forUser().send({ id: randomUUID(), text: "x".repeat(4001) })).toMatchObject({ ok: false, code: "too_long" });
     const busy = await standIn((_, response) => { response.writeHead(429).end(JSON.stringify({ error: { code: "too_many", message: "20 today.", retryAt: "2030-01-01T00:00:00Z" } })); });
-    expect(await askUs({ url: busy.url, key }).for({ id: user }).send({ text: "x" })).toEqual({ ok: false, code: "too_many", message: "20 today.", retryAt: new Date("2030-01-01T00:00:00Z") });
+    expect(await askUs({ url: busy.url, key }).for({ id: user }).send({ id: randomUUID(), text: "x" })).toEqual({ ok: false, code: "too_many", message: "20 today.", retryAt: new Date("2030-01-01T00:00:00Z") });
     expect(busy.times()).toBe(1);
     busy.close();
   });
@@ -98,7 +98,7 @@ describe("the client", () => {
       if (nth === 1) { response.destroy(); return; }
       void fetch(`${url}${request.url ?? ""}`, { method: "POST", headers: { authorization: request.headers.authorization ?? "", "ask-us-reporter": String(request.headers["ask-us-reporter"]) }, body }).then(async (r) => { response.writeHead(r.status).end(await r.text()); });
     });
-    expect((await askUs({ url: flaky.url, key }).for({ id: user }).send({ text: "x" })).ok).toBe(true);
+    expect((await askUs({ url: flaky.url, key }).for({ id: user }).send({ id: randomUUID(), text: "x" })).ok).toBe(true);
     expect(ids).toHaveLength(2);
     expect(ids[0]).toBe(ids[1]);
     flaky.close();
@@ -108,7 +108,7 @@ describe("the client", () => {
     const nonsense = await standIn((_, response) => { response.end("<html>"); });
     for (const bad of ["http://localhost:1", nonsense.url, "not an address"]) {
       const mina = askUs({ url: bad, key }).for({ id: user });
-      for (const result of [await mina.send({ text: "x" }), await mina.threads(), await mina.thread(randomUUID()), await mina.forget()]) expect(result).toMatchObject({ ok: false, code: "unreachable" });
+      for (const result of [await mina.send({ id: randomUUID(), text: "x" }), await mina.threads(), await mina.thread(randomUUID()), await mina.forget()]) expect(result).toMatchObject({ ok: false, code: "unreachable" });
     }
     nonsense.close();
   });

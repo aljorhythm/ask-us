@@ -23,7 +23,7 @@ const ask = async (who: Human, path: string, body?: object) => {
 };
 const sam: Human = { id: "1", name: "Sam", reaches: "all" };
 const started = async () => {
-  const sent = await askUs(makers).for({ id: "u2" }).send({ text: "Only for support." });
+  const sent = await askUs(makers).for({ id: "u2" }).send({ id: randomUUID(), text: "Only for support." });
   if (!sent.ok) throw new Error(sent.code);
   return sent.value.thread;
 };
