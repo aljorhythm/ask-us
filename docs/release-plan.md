@@ -1,7 +1,7 @@
 # The release plan: licence, publishing, telling people
 
 How ask-us gets to be something a stranger adds to their app. The steps left are in
-[todo/first-release.md](../todo/first-release.md). The repository is public, and the first version is ready to publish.
+[todo/first-release.md](../todo/first-release.md). The repository is public, and the first version is on npm.
 
 ## What it's for
 
