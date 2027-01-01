@@ -1,6 +1,6 @@
 import { readBody, tooLarge } from "./body.ts";
 import { reporterGuide } from "./guide.ts";
-import { reach, type Copy, type Reporter } from "./reach.ts";
+import { reach, signedIn, type Copy, type Reporter } from "./reach.ts";
 
 export type ProxyOptions = Copy & {
   /** Who is signed in, from the app's own sign-in on the request. Nothing: they are refused. */
@@ -21,8 +21,8 @@ export function askUsProxy({ reporter, ...copy }: ProxyOptions): (request: Reque
     const passedOn = path && (request.method === "GET" ? !log : request.method === "POST" && (!id || log));
     if (!passedOn) return refuse(404, "not_found", `There is no such call. GET ${base || "/"} says which there are.`);
     if (id && !uuid.test(id)) return refuse(404, "not_found", "There is no such thread.");
-    const who = await reporter(request);
-    if (!who?.id) return refuse(401, "unknown_caller", "Sign in to the app, or check the sign-in you sent.");
+    const who = signedIn(await reporter(request));
+    if (!who) return refuse(401, "unknown_caller", "Sign in to the app, or check the sign-in you sent.");
     const body = request.method === "POST" ? await readBody(request) : "";
     if (body === undefined) return refuse(413, "too_long", tooLarge);
     try {

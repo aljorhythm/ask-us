@@ -7,6 +7,7 @@ import { Failure } from "./failure.ts";
 import { parseFilter } from "./filter.ts";
 import { supportGuide } from "./guide.ts";
 import { description } from "./openapi.ts";
+import { Known, wrongWith } from "./reach.ts";
 import type { Sql } from "./sql.ts";
 import { addEntry, forget, listSupport, listThreads, readThread, startThread, type Someone } from "./store.ts";
 
@@ -85,10 +86,11 @@ function identity(caller: Caller, header: string | null): Someone {
     if (header !== null) throw new Failure("invalid", "Ask-Us-Reporter is for the app's key only.");
     return { actor: { identity: { provider: "ask-us", id: caller.id }, type: caller.type, name: caller.name }, shows: caller.shows, reaches: caller.reaches };
   }
-  const reporter = new URLSearchParams(header ?? "");
-  const [id, name, role, ref] = [reporter.get("id"), reporter.get("name"), reporter.get("role"), reporter.get("ref")];
-  if (header?.includes("%00")) throw new Failure("invalid", "Ask-Us-Reporter has a character that can't be kept.");
-  if (!id) throw new Failure("invalid", "Say who this is for: Ask-Us-Reporter: id=...&name=..., URL-encoded.");
+  const given = new URLSearchParams(header ?? "");
+  const said = (field: string) => given.get(field) ?? undefined;
+  const { data, error } = Known.safeParse({ id: said("id"), name: said("name"), role: said("role"), ref: said("ref") });
+  if (error) throw new Failure("invalid", `Say who this is for: Ask-Us-Reporter: id=...&name=..., URL-encoded. ${wrongWith(error)}`);
+  const { id, name, role, ref } = data;
   return { actor: { identity: { provider: "app", id }, type: "reporter", ...(name ? { name } : {}), ...(role ? { role } : {}), ...(ref ? { ref } : {}) }, shows: [] };
 }
 

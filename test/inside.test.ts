@@ -58,7 +58,7 @@ test("a database that's down doesn't throw into the app, and it's tried again", 
 });
 
 test("one that never answers is given up on", async () => {
-  const { reach } = await import("../src/reach.ts");
+  const { Known, reach } = await import("../src/reach.ts");
   const never = { inside: () => new Promise<Response>(() => undefined) };
-  await expect(reach(never, { id: user }, "GET", "/threads", undefined, 20)).rejects.toThrow("took too long");
+  await expect(reach(never, Known.parse({ id: user }), "GET", "/threads", undefined, 20)).rejects.toThrow("took too long");
 });

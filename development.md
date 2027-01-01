@@ -87,8 +87,9 @@ A new name is added to `exports` in `package.json`. `test/package.test.ts` insta
 
 ## Types
 
-ESLint bans type assertions and unsafe `any`. What comes from outside (a request, a row, the environment) is parsed where
-it comes in, and typed from there on.
+ESLint bans type assertions and unsafe `any`. Parse, don't validate: what comes from outside (a request, a row, the
+environment, and what an app passes in, since JavaScript has no types) is parsed where it comes in, into a type that only
+parsing makes, such as `Known` in `src/reach.ts`. What is inside takes that type, and never checks again.
 
 ## Words
 
