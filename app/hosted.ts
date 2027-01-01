@@ -6,11 +6,12 @@ import { poolSql } from "../src/sql.ts";
 import { ownApp } from "./app.ts";
 import { settings } from "./settings.ts";
 import { signIn } from "./sign-in.ts";
+import { built } from "./web.ts";
 
 const { database, at, port, commit, onSupport, helpers, letIn, open, masterKey, provider } = settings(process.env);
 const sql = poolSql(new pg.Pool({ connectionString: database }));
 await migrate(sql);
 const makers = askUsOn(sql, { masterKey });
-const { close } = await listen(ownApp({ makers, onSupport, helpers, commit, mcp: `${at}/mcp`, open, ...(await signIn({ sql, at, provider, letIn })) }), port);
+const { close } = await listen(ownApp({ makers, onSupport, helpers, commit, mcp: `${at}/mcp`, open, web: await built(new URL("../web/dist/", import.meta.url)), ...(await signIn({ sql, at, provider, letIn })) }), port);
 console.log(`ask-us's own app, at ${at}, commit ${commit}`);
 for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => void close().then(makers.close));

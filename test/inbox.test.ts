@@ -1,10 +1,10 @@
-// The pages where someone on support reads the threads, in a browser.
+// Signing in to the page at /app, and what it is sent. The page itself is tested in page/.
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { z } from "zod";
 import { ownApp } from "../app/app.ts";
 import { signIn } from "../app/sign-in.ts";
 import { standIn } from "../app/stand-in.ts";
+import { built } from "../app/web.ts";
 import { askUs } from "../src/client.ts";
 import { askUsOn } from "../src/server.ts";
 import type { Sql } from "../src/sql.ts";
@@ -18,6 +18,7 @@ let sql: Sql;
 let makers: ReturnType<typeof askUsOn>;
 let app: ReturnType<typeof ownApp>;
 const thread = { chart: "", export: "" };
+const web = { page: "<p>the page</p>", files: new Map([["/app/assets/page.js", { type: "text/javascript", body: new TextEncoder().encode("run()") }]]) };
 
 const post = (path: string, fields: Record<string, string>, headers: Record<string, string> = {}) =>
   new Request(`${at}${path}`, { method: "POST", headers: { origin: at, ...headers }, body: new URLSearchParams(fields) });
@@ -43,7 +44,7 @@ async function write(as: { id: string; name: string; reaches: "all" }, path: str
 beforeAll(async () => {
   sql = await emptyDb();
   makers = askUsOn(sql);
-  app = ownApp({ makers, onSupport: ["sam", "another sam"], helpers: ["kim"], ...(await signIn({ sql, at, provider: standIn({ at, password, people }), letIn: (id) => list.includes(id) })) });
+  app = ownApp({ makers, onSupport: ["sam", "another sam"], helpers: ["kim"], web, ...(await signIn({ sql, at, provider: standIn({ at, password, people }), letIn: (id) => list.includes(id) })) });
   const feedback = askUs(makers).for({ id: "mina", name: "mina" });
   const send = async (text: string) => {
     const sent = await feedback.send({ text });
@@ -52,12 +53,13 @@ beforeAll(async () => {
   };
   thread.chart = await send("My chart is empty <script>alert(1)</script>");
   thread.export = await send("Can I export?");
-  await app(new Request(`${at}/app`, { headers: { cookie: cookieOf(await signInAs("kim")) } })); // on support from now on, so she can be tagged
+  await open("/app/api/threads", cookieOf(await signInAs("kim"))); // on support from now on, so she can be tagged
   await write({ id: "sam", name: "sam", reaches: "all" }, `/threads/${thread.export}/log`, { text: "Kim, can you look?", to: ["kim"] });
 }, 60_000);
 afterAll(() => makers.close());
 
 test("without a sign-in there is a button to sign in, and nothing of what people wrote", async () => {
+  for (const path of ["/app/api/me", "/app/api/threads", `/app/api/threads/${thread.chart}`]) expect(JSON.parse((await open(path)).text)).toEqual({ error: { code: "signed_out", message: "Sign in first." } });
   for (const path of ["/app", `/app/threads/${thread.chart}`]) {
     const { status, text, headers } = await open(path);
     expect(status).toBe(401);
@@ -74,59 +76,45 @@ test("a maker signs in, and sees what waits for them, every thread, and the whol
   expect(signedIn.headers.get("set-cookie")).toMatch(/^__Host-.+; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=\d+$/);
   const cookie = cookieOf(signedIn);
 
-  const waiting = await open("/app", cookie);
+  for (const path of ["/app", "/app?show=all", `/app/threads/${thread.chart}`]) expect(await open(path, cookie)).toMatchObject({ status: 200, text: web.page });
+  expect(JSON.parse((await open("/app/api/me", cookie)).text)).toEqual({ name: "sam", signOut: true });
+  const waiting = await open("/app/api/threads?waitingOn=me", cookie);
   expect(waiting.status).toBe(200);
-  expect(waiting.text).toContain(`href="/app/threads/${thread.chart}"`);
+  expect(waiting.text).toContain(thread.chart);
   expect(waiting.text).not.toContain(thread.export); // it waits on kim
-  const all = await open("/app?show=all", cookie);
-  expect(all.text).toContain(thread.chart);
-  expect(all.text).toContain(thread.export);
-  expect(all.text).toContain("Waits on kim");
-
-  const one = await open(`/app/threads/${thread.export}`, cookie);
-  expect(one.text).toContain("Can I export?");
+  expect((await open("/app/api/threads", cookie)).text).toContain(thread.export);
+  const one = await open(`/app/api/threads/${thread.export}`, cookie);
   expect(one.text).toContain("Kim, can you look?");
-  expect(one.text).toContain("Support only");
+  expect(one.headers.get("cache-control")).toBe("no-store");
 });
 
-test("what people wrote is shown as they wrote it, and runs nothing", async () => {
-  const cookie = cookieOf(await signInAs("sam"));
-  for (const path of ["/app", `/app/threads/${thread.chart}`]) {
-    const { text, headers } = await open(path, cookie);
-    expect(text).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
-    expect(text).not.toContain("<script");
-    expect(headers.get("content-security-policy")).toContain("default-src 'none'");
-  }
+test("the page runs our script and no other, and its files are there for everyone", async () => {
+  const { headers } = await open("/app", cookieOf(await signInAs("sam")));
+  expect(headers.get("content-security-policy")).toMatch(/^default-src 'none'; script-src 'self'; style-src 'self'; .*connect-src 'self'; .*frame-ancestors 'none'/);
+  const { status, text, headers: its } = await open("/app/assets/page.js");
+  expect([status, text, its.get("content-type")]).toEqual([200, "run()", "text/javascript"]);
 });
 
-test("an answer that waits for approval says so, and why", async () => {
-  const { add } = await import("../src/add.ts");
-  const key = (await add(sql, ["agent", "helper", "--shows", "support,reporter"], () => Promise.reject(new Error("no password")))).match(/ask_us_[\w-]+/)?.[0] ?? "";
-  const call = (path: string, init: RequestInit = {}) => makers.handle(new Request(`http://ask-us${path}`, { ...init, headers: { authorization: `Bearer ${key}` } }));
-  const read = z.object({ thread: z.object({ log: z.array(z.object({ id: z.uuid() })) }) }).parse(await (await call(`/threads/${thread.chart}`)).json());
-  const answer = { id: randomUUID(), after: read.thread.log.at(-1)?.id, text: "Fixed by Friday.", view: [{ type: "reporter" }, { type: "agent support" }, { type: "human support" }] };
-  expect((await call(`/threads/${thread.chart}/log`, { method: "POST", body: JSON.stringify(answer) })).status).toBe(201);
-
+test("the page can ask only to read, and only about threads", async () => {
   const cookie = cookieOf(await signInAs("sam"));
-  expect((await open("/app", cookie)).text).toContain("Needs your approval");
-  const one = await open(`/app/threads/${thread.chart}`, cookie);
-  expect(one.text).toContain("Fixed by Friday.");
-  expect(one.text).not.toContain("Waits on human"); // it's said already
-  expect(one.text).toContain("Not sent. It waits for approval: there is no check");
+  for (const path of ["/app/api/support", "/app/api/openapi.json", "/app/api/threads/next/log", "/app/api/"]) expect((await open(path, cookie)).status).toBe(404);
+  expect((await app(new Request(`${at}/app/api/threads/${thread.chart}/log`, { method: "POST", headers: { cookie, origin: at }, body: "{}" }))).status).toBe(404);
 });
 
 test("a helper sees only the threads they're tagged in", async () => {
   const cookie = cookieOf(await signInAs("kim"));
-  const all = await open("/app?show=all", cookie);
+  const all = await open("/app/api/threads", cookie);
   expect(all.text).toContain(thread.export);
   expect(all.text).not.toContain(thread.chart);
-  const other = await open(`/app/threads/${thread.chart}`, cookie);
+  const other = await open(`/app/api/threads/${thread.chart}`, cookie);
   expect(other.status).toBe(404);
   expect(other.text).not.toContain("chart is empty");
 });
 
 test("whoever isn't on support sees nothing, and whoever isn't let in isn't signed in", async () => {
-  const mina = await open(`/app/threads/${thread.chart}`, cookieOf(await signInAs("mina")));
+  const cookie = cookieOf(await signInAs("mina"));
+  expect((await open(`/app/api/threads/${thread.chart}`, cookie)).status).toBe(403);
+  const mina = await open(`/app/threads/${thread.chart}`, cookie);
   expect(mina.status).toBe(403);
   expect(mina.text).not.toContain("chart is empty");
   const eve = await signInAs("eve");
@@ -162,18 +150,20 @@ test("a browser's sign-in doesn't open the MCP server, which any site could then
   expect((await app(new Request(`${at}/mcp`, { method: "POST", headers: { cookie } }))).status).toBe(401);
 });
 
-test("a thread that isn't there, or isn't an id, says so on a page", async () => {
+test("a thread that isn't there, or isn't an id, is refused, and so is whoever ask-us refuses, with its reason", async () => {
   const cookie = cookieOf(await signInAs("sam"));
   for (const id of [randomUUID(), "nonsense"]) {
-    const { status, text } = await open(`/app/threads/${id}`, cookie);
-    expect([status, text.includes("There is no such thread")]).toEqual([404, true]);
+    const { status, text } = await open(`/app/api/threads/${id}`, cookie);
+    expect(status).toBe(404);
+    expect(text).toContain("There is no such thread");
   }
-});
-
-test("when ask-us refuses, the page says why", async () => {
-  const { status, text } = await open("/app", cookieOf(await signInAs("another sam")));
+  const { status, text } = await open("/app/api/threads", cookieOf(await signInAs("another sam")));
   expect(status).toBe(400);
   expect(text).toContain("Someone else on support is called sam here");
+});
+
+test("a page that wasn't built stops the app when it starts", async () => {
+  await expect(built(new URL("./nowhere/", import.meta.url))).rejects.toThrow("npm run build:web");
 });
 
 test("the home page leads there", async () => {

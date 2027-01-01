@@ -1,18 +1,10 @@
-// What every page of the app is made of. Each is one file with no script, in a browser's light or dark colours, and readable on a phone.
+// What the pages that the server writes are made of. Each is one file with no script, in a browser's light or dark colours, and readable on a phone.
+import { readFile } from "node:fs/promises";
 
 export const escape = (text: string) => text.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 export const hidden = (fields: Record<string, string>) => Object.entries(fields).map(([name, value]) => `<input type="hidden" name="${name}" value="${escape(value)}">`).join("");
 
-const style = `
-  :root { color-scheme: light dark; --page: #fbf9f7; --pane: #fff; --line: #e3deda; --ink: #241f1c; --soft: #6f6660; --accent: #c94a06; --on-accent: #fff; --tint: #fff1e8 }
-  @media (prefers-color-scheme: dark) {
-    :root { --page: #0d1117; --pane: #161b22; --line: #30363d; --ink: #ecedee; --soft: #9aa4ae; --accent: #ff8f52; --on-accent: #241f1c; --tint: #35221a }
-  }
-  * { box-sizing: border-box }
-  body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.55 system-ui, sans-serif }
-  h1, h2, h3 { font-family: ui-rounded, "SF Pro Rounded", system-ui, sans-serif; line-height: 1.2; text-wrap: balance }
-  a { color: var(--accent) }
-  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px }`;
+const style = await readFile(new URL("theme.css", import.meta.url), "utf8");
 
 const card = `
   main { max-width: 29rem; margin: 12vh auto 2rem; padding: 2rem; background: var(--pane); border: 1px solid var(--line); border-radius: 1rem }

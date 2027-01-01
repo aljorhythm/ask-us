@@ -8,6 +8,7 @@ import { migrate } from "../src/migrate.ts";
 import { askUsOn, listen } from "../src/server.ts";
 import { List, Port, setting } from "../src/setting.ts";
 import { ownApp } from "./app.ts";
+import { built } from "./web.ts";
 
 const folder = fileURLToPath(new URL("../data", import.meta.url));
 mkdirSync(folder, { recursive: true });
@@ -28,7 +29,7 @@ if (command === "agent" && name) {
   };
   const port = setting("PORT", Port, process.env.PORT);
   const at = `http://localhost:${String(port)}`;
-  const { close } = await listen(ownApp({ makers, onSupport, signedIn, browser: { signedIn: () => Promise.resolve({ id: maker, name: maker }) }, mcp: `${at}/mcp?as=mina`, open: true }), port, "127.0.0.1");
+  const { close } = await listen(ownApp({ makers, onSupport, signedIn, web: await built(new URL("../web/dist/", import.meta.url)), browser: { signedIn: () => Promise.resolve({ id: maker, name: maker }) }, mcp: `${at}/mcp?as=mina`, open: true }), port, "127.0.0.1");
   console.log(`ask-us's own app, on this computer only. What is said is kept in data/.
 
   As someone adding ask-us to their app    claude mcp add --transport http ask-us '${at}/mcp?as=mina'

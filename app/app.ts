@@ -5,12 +5,12 @@ import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { home } from "./home.ts";
 import { icon, icons } from "./icon.ts";
-import { inbox, notOnSupport, Place } from "./inbox.ts";
 import { askUs } from "../src/client.ts";
 import { feedbackTools, supportTools, type ToolServer } from "../src/mcp.ts";
 import type { askUsOn } from "../src/server.ts";
 import { contents, part } from "./docs.ts";
 import type { Person } from "./sign-in.ts";
+import { file, inbox, isApi, notOnSupport, Place, refusal, type Web } from "./web.ts";
 
 const pages = { overview: "README.md", adding_it: "docs/adding-it.md", product: "product.md", design: "docs/design.md" };
 const Page = z.strictObject({
@@ -46,7 +46,9 @@ export type AppOptions = {
   helpers?: string[];
   /** What someone who isn't signed in is told. */
   signInFirst?: () => Response;
-  /** Signing in with a browser, for the pages where support reads the threads. Without it there are none. */
+  /** The page where support reads the threads. It needs `browser` too, and without them there is none. */
+  web?: Web;
+  /** Signing in with a browser. */
   browser?: {
     signedIn: (request: Request) => Promise<Person | undefined>;
     /** The page that asks them to sign in, and sends them on to where they were going. Left out where everyone is signed in already. */
@@ -65,7 +67,7 @@ export type AppOptions = {
 const notSignedIn = () => new Response("Sign in first.\n", { status: 401 });
 
 /** Its home page, its MCP server at /mcp, and support's API at /support for agents with a key. */
-export function ownApp({ makers, signedIn, onSupport, helpers = [], signInFirst = notSignedIn, browser, route, commit = "unknown", mcp, open = false }: AppOptions): (request: Request) => Promise<Response> {
+export function ownApp({ makers, signedIn, onSupport, helpers = [], signInFirst = notSignedIn, web, browser, route, commit = "unknown", mcp, open = false }: AppOptions): (request: Request) => Promise<Response> {
   const feedback = askUs(makers);
   /** Them as someone on support, or nothing if they aren't on it. */
   const asSupport = (person: Person) => {
@@ -86,11 +88,15 @@ export function ownApp({ makers, signedIn, onSupport, helpers = [], signInFirst 
     const signing = await route?.(request);
     if (signing) return signing;
     if (url.pathname === "/") return home({ mcp: mcp ?? `${url.origin}/mcp`, open });
-    if (browser && request.method === "GET" && /^\/app(\/|$)/.test(url.pathname)) {
+    if (web && browser && request.method === "GET" && /^\/app(\/|$)/.test(url.pathname)) {
+      const asset = file(web, url.pathname);
+      if (asset) return asset;
       const person = await browser.signedIn(request);
+      if (!person && isApi(url)) return refusal(401, "signed_out", "Sign in first.");
       if (!person) return browser.signInFirst?.(Place.safeParse(url.pathname).data) ?? notSignedIn();
       const as = asSupport(person);
-      return as ? inbox(url, { as, name: person.name, signOut: browser.signInFirst !== undefined }) : notOnSupport(person.name);
+      if (!as) return isApi(url) ? refusal(403, "not_allowed", "This is for ask-us's makers.") : notOnSupport(person.name);
+      return inbox(url, web, { as, name: person.name, signOut: browser.signInFirst !== undefined });
     }
     if (url.pathname !== "/mcp") return new Response("There is nothing here. An agent connects to /mcp.\n", { status: 404 });
     const person = await signedIn(request);

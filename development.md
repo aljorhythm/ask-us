@@ -7,7 +7,7 @@ source commands.sh
 ask-us-install     # dependencies, agent skills, git hooks
 ```
 
-Node is pinned in `.nvmrc` and runs the TypeScript as it is: no build, so imports name the `.ts` file. No secrets are
+Node is pinned in `.nvmrc` and runs the TypeScript as it is: no build but for the page in `web/`, so imports name the `.ts` file. No secrets are
 needed.
 
 ## Layout
@@ -34,10 +34,11 @@ src/reach.ts, body.ts what those share: calling ask-us, and reading a body
 src/cli.ts, add.ts    the ask-us command
 src/migrate.ts        brings the tables up to date, from the SQL files in src/migrations/
 src/sql.ts            the few things ask-us needs of a database
-test/                 the tests
+test/                 the tests: those in page/ are of the page, in a stand-in for a browser
 docs/design.md        how it works: the model, the API, storage
 docs/examples/        whole conversations, written by test/examples.test.ts
-app/                  ask-us's own app: app.ts is what it serves, home.ts its home page, inbox.ts the pages at /app where support reads the threads, sign-in.ts OAuth for agents and signing in with a browser, hosted.ts and start.ts run it
+app/                  ask-us's own app: app.ts is what it serves, home.ts its home page, web.ts serves the page at /app and what it asks for, sign-in.ts OAuth for agents and signing in with a browser, hosted.ts and start.ts run it
+web/                  the page at /app where support reads the threads, in React: inbox.tsx is what it shows (docs/adr/0003)
 .railway/, Dockerfile where it's hosted: docs/deploy.md
 docs/adr/             decisions, and why
 todo/                 one file for each work item
