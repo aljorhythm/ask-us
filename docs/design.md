@@ -316,6 +316,19 @@ With nothing to configure, the container image is those lines, ready to run.
     ask-us add human sam --shows support,reporter       asks for a password; may answer the reporter
     ask-us set helper --shows support,reporter          later, when it's trusted to
 
+Each needs the database. **A master key gives agents their keys without it,** over the API:
+
+    createAskUs({ database, masterKey: process.env.ASK_US_MASTER_KEY });      // optional: 32 characters or more, from a secret store
+
+    PUT    /agents/helper     a key, shown once. Again: a new one for the same agent, and the one before stops working
+    DELETE /agents/helper     takes its key away. It stays on support, so what waits on it can still be found
+
+- **It opens nothing else.** It can't read a thread or write in one. But whoever has it can make an agent that reads them all, so it's kept
+  like the database's password.
+- **An agent it adds may answer the reporter,** and so is checked. Without a `check`, all it answers waits for a human.
+- **Only agents.** It can't add the app or a human, or change one.
+- **It's the same key each time,** and isn't kept in the database: a copy started with another one, or none, no longer knows it.
+
 - **A Postgres database:** the app's own, or one apart. Only Postgres: there is no storage
   to swap.
 - **One copy knows one app,** so there are no apps to register or to keep apart.
@@ -325,12 +338,13 @@ An agent that supports several apps is given each copy's address and a key to it
 
 ## Configuring it
 
-Only the database is needed. The first version has two options besides:
+Only the database is needed. The first version has three options besides:
 
     createAskUs({
       database: process.env.DATABASE_URL,
       migrations: { onStart: false },         // optional: they run on start unless told not to
       check: async (entry, thread) => ({ passed: false, why: "promises a date" }),      // optional: what needs approval
+      masterKey: process.env.ASK_US_MASTER_KEY,                                        // optional: gives agents their keys
     });
 
 Whatever is configured, a reporter reaches only their own threads, and an entry is never changed.
@@ -871,6 +885,7 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
     limit one person who abuses it         any POST by that reporter               entries.at, by reporter            no
     delete someone's threads               DELETE /reporter                        threads, and their entries         yes
     let someone in, or take them away      ask-us add, set                         callers                            add only
+    give an agent a key, or take it away   PUT, DELETE /agents/:name               callers                            yes
     ask what's missing most                SQL, on one read-only view              entries                            no
 
 ## The API in the first version
@@ -882,6 +897,8 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
     GET    /threads/:id       one of theirs                   any          200 { thread: Thread }
     GET    /support           -                               any          200 { support: { name, type, mayAnswer }[] }
     DELETE /reporter          the app's own code only         -            204, and nothing in it
+    PUT    /agents/:name      the master key only                          200 { name, key }
+    DELETE /agents/:name      the master key only                          204, and nothing in it
     GET    /                  anyone, with no credentials                  200, how support uses it, in short, as text
     GET    /health            anyone, with no credentials                  200 { ok: true }
     GET    /openapi.json      anyone, with no credentials                  200, the description

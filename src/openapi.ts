@@ -28,6 +28,7 @@ export const ThreadOut = z.strictObject({ thread: Whole });
 export const ThreadsOut = z.strictObject({ threads: z.array(Listed), more: z.boolean().describe("Whether there are more than these. Ask for up to 100, or sort the other way.") });
 export const KeptOut = z.strictObject({ entry: EntryOut, since: z.array(EntryOut).optional().describe("For a reporter only: what the others wrote since the reporter's entry before this one. They may not have read it.") });
 export const SupportOut = z.strictObject({ support: z.array(z.strictObject({ name: z.string(), type: z.enum(["agent support", "human support"]), mayAnswer: z.boolean().describe("Whether they may answer the reporter. An answer from an agent is still checked.") })) });
+export const AgentOut = z.strictObject({ name: z.string(), key: z.string().describe("Shown this once: only a hash of it is kept.") });
 export const ErrorOut = z.strictObject({ error: z.strictObject({ code: z.string(), message: z.string().describe("What to do next.") }) });
 
 const about = `People using an app say what is missing or broken, support answers, and the answer comes back to them.
@@ -74,6 +75,7 @@ const refusals = (...codes: (keyof typeof statuses)[]) => {
   return Object.fromEntries([...byStatus].map(([status, same]) => [status, { description: same.join(" or "), content: named("Error") }]));
 };
 const thread = { name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } };
+const agent = { name: "name", in: "path", required: true, schema: { type: "string", pattern: "^[A-Za-z0-9_-]{1,60}$" } };
 const forReporter = [{ app: [], reporter: [] }];
 const forAll = [...forReporter, { key: [] }, { password: [] }];
 
@@ -95,6 +97,10 @@ export const description = {
       post: { operationId: "startThread", summary: "Start a thread, as a reporter", security: forReporter, requestBody: { required: true, content: named("ReportersEntry") }, responses: { 201: ok("The thread.", "Thread"), ...refusals("invalid", "unknown_caller", "not_allowed", "id_reused", "too_long") } },
     },
     "/support": { get: { operationId: "listSupport", summary: "Who is on support, to tag by name", security: [{ key: [] }, { password: [] }], responses: { 200: ok("Everyone on support.", "Support"), ...refusals("unknown_caller", "not_allowed") } } },
+    "/agents/{name}": {
+      put: { operationId: "giveKey", summary: "Give an agent on support a key. One it had before stops working", security: [{ master: [] }], parameters: [agent], responses: { 200: ok("Its key.", "Agent"), ...refusals("invalid", "unknown_caller") } },
+      delete: { operationId: "takeKey", summary: "Take an agent's key away. What it wrote stays", security: [{ master: [] }], parameters: [agent], responses: { 204: { description: "It has no key now." }, ...refusals("unknown_caller", "not_found") } },
+    },
     "/threads/{id}": { get: { operationId: "readThread", summary: "Read a thread, with every entry the caller can view", security: forAll, parameters: [thread], responses: { 200: ok("The thread.", "Thread"), ...refusals("invalid", "unknown_caller", "not_found") } } },
     "/threads/{id}/log": {
       post: {
@@ -115,8 +121,9 @@ export const description = {
       app: { type: "http", scheme: "bearer", description: "The app's key. Always with Ask-Us-Reporter." },
       reporter: { type: "apiKey", in: "header", name: "Ask-Us-Reporter", description: "Who the app is acting for, URL-encoded: id=u2&name=Mina&role=admin&ref=https%3A%2F%2Fapp.example%2Fu2. Only id is required." },
       key: { type: "http", scheme: "bearer", description: "An agent on support." },
+      master: { type: "http", scheme: "bearer", description: "The master key, if this copy was started with one. It gives agents their keys and takes them away, and opens nothing else." },
       password: { type: "http", scheme: "basic", description: "A human on support." },
     },
-    schemas: { NewEntry: json(NewEntry, "input"), ReportersEntry: json(ReportersEntry, "input"), Thread: json(ThreadOut), Threads: json(ThreadsOut), Kept: json(KeptOut), Support: json(SupportOut), Error: json(ErrorOut) },
+    schemas: { NewEntry: json(NewEntry, "input"), ReportersEntry: json(ReportersEntry, "input"), Thread: json(ThreadOut), Threads: json(ThreadsOut), Kept: json(KeptOut), Support: json(SupportOut), Agent: json(AgentOut), Error: json(ErrorOut) },
   },
 };

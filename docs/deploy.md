@@ -18,13 +18,15 @@ An app that uses ask-us needs none of this: [it runs inside the app](adding-it.m
 | Secret | Doppler config | What it is |
 | --- | --- | --- |
 | `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | `prd` | the GitHub OAuth App that people sign in with |
+| `ASK_US_MASTER_KEY` | `prd` | optional: gives [agents on support](#an-agent-on-support) their keys, and opens nothing else |
+| `ASK_US_AGENT_<NAME>` | `prd` | an agent's own key, saved by `ask-us-agent-key`. The app never reads it |
 | `RAILWAY_TOKEN` | `prd` | a Railway project token, for `production` only |
 | `PREVIEW_PASSWORD` | `stg` | what it takes to sign in to the preview |
 | `DOPPLER_TOKEN` | none: in GitHub's `production` environment | reads `prd`, and nothing else. Only `main` can use it |
 
 `GITHUB_CLIENT_ID` isn't a secret: whoever signs in sees it. It's kept with its secret so that both are set in one place, with no change to the code.
 
-`ask-us-secrets-check` says which are set. Until `prd` has all three, a merge to `main` runs the checks, and the deploy job only warns.
+`ask-us-secrets-check` says which are set. Until `prd` has GitHub's two and Railway's, a merge to `main` runs the checks, and the deploy job only warns.
 
 ## What only the owner can do
 
@@ -49,8 +51,24 @@ Then the next merge deploys, or run the last `main` workflow again.
   left out of the file is deleted, so stop if the plan says "destroy". A deploy doesn't apply it.
 - **Logs:** `railway logs --service web --environment production`.
 - **Roll back:** revert the commit on `main`. That doesn't undo a change to the tables.
-- **An agent on support** gets a key with `node src/cli.ts add agent <name> --shows support,reporter`, run in the container
-  (`railway ssh --service web --environment production`), and uses the API at `/support`.
+
+### An agent on support
+
+It has a key of its own, and uses the API at `/support`. The master key gives it that key, so nobody opens the container or the database.
+
+1. **Once:** make the master key. Nobody sees it. The next deploy sets it.
+
+   ```bash
+   openssl rand -hex 32 | tr -d '\n' | ask-us-doppler prd secrets set ASK_US_MASTER_KEY >/dev/null
+   ```
+
+2. **For each agent:** `ask-us-agent-key helper`. Its key goes into Doppler as `ASK_US_AGENT_HELPER`. Again gives it a new one, and the one
+   before stops working.
+3. **To take its key away:** `DELETE /support/agents/helper`, with the master key. It stays on support, and what it wrote stays.
+
+All of its answers wait for a human's approval, since this app has no `check` yet. **To change the master key,** make a new one and deploy. The
+agents' keys go on working. To have none, take it out of Doppler and run
+`railway variable delete ASK_US_MASTER_KEY --service web --environment production`.
 
 ## Record: the first setup, 2027-01-01
 

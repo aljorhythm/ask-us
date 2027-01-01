@@ -11,13 +11,14 @@ const Settings = z.object({
   ASK_US_COMMIT: z.string().default("unknown"),
   ASK_US_MAKERS: ids,
   ASK_US_PEOPLE: ids,
+  ASK_US_MASTER_KEY: z.string().optional(),
 });
 const WithGitHub = z.object({ GITHUB_CLIENT_ID: z.string().min(1), GITHUB_CLIENT_SECRET: z.string().min(1) });
 const OnAPreview = z.object({ PREVIEW_PASSWORD: z.string().min(16) });
 
 /** What the hosted app is told by its environment. It signs people in with GitHub, or on a preview as made-up people, and never both. */
 export function settings(env: Record<string, string | undefined>) {
-  const { DATABASE_URL: database, APP_URL: at, PORT: port, ASK_US_COMMIT: commit, ASK_US_MAKERS: onSupport, ASK_US_PEOPLE: people } = Settings.parse(env);
+  const { DATABASE_URL: database, APP_URL: at, PORT: port, ASK_US_COMMIT: commit, ASK_US_MAKERS: onSupport, ASK_US_PEOPLE: people, ASK_US_MASTER_KEY: masterKey } = Settings.parse(env);
   const provider = (): Provider => {
     if (env.PREVIEW_PASSWORD === undefined) {
       const { GITHUB_CLIENT_ID: clientId, GITHUB_CLIENT_SECRET: clientSecret } = WithGitHub.parse(env);
@@ -27,5 +28,5 @@ export function settings(env: Record<string, string | undefined>) {
     return standIn({ at, password: OnAPreview.parse(env).PREVIEW_PASSWORD, people: [{ id: "mina", name: "mina" }, { id: "sam", name: "sam" }] });
   };
   const letIn = (id: string) => people.includes("anyone") || people.includes(id) || onSupport.includes(id);
-  return { database, at, port, commit, onSupport, letIn, provider: provider() };
+  return { database, at, port, commit, onSupport, letIn, masterKey, provider: provider() };
 }
