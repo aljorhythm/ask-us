@@ -106,6 +106,9 @@ DATABASE_URL=... npx ask-us add agent helper --shows support,reporter        # p
 
 To do that over the API instead, give `createAskUs` a `masterKey`, and send it with `PUT /agents/helper`: [the master key](design.md#running-it).
 
+**Don't add a human with a password there** (`ask-us add human`) if that address can be reached from outside: wrong passwords aren't slowed down yet.
+Your own people have the tools above, which use none.
+
 ## 4. Say which answers need a person
 
 Only for agents that answer by themselves. Without this, all of their answers wait for a person to approve them.
@@ -119,9 +122,10 @@ flowchart LR
 ```
 
 ```ts
-const check = async (answer, thread) => (/\d/.test(answer.text ?? "") ? { passed: false, why: "has a number in it" } : { passed: true });
-
-createAskUs({ database, check });
+createAskUs({
+  database: process.env.DATABASE_URL,
+  check: async (answer, thread) => (/\d/.test(answer.text ?? "") ? { passed: false, why: "has a number in it" } : { passed: true }),
+});
 ```
 
 `answer` has `text`, `refs`, `data` and `actor`. `thread` has `reporter` and the whole `log`. If the check throws or takes over 30 seconds, the

@@ -25,6 +25,12 @@ supportTools({ registerTool: (name: string) => added.push(name) }, { as: createA
 const sent = await feedback.for({ id: "u2" }).send({ text: "Hello." });
 // @ts-expect-error a key is needed: this fails if the types got lost on the way
 export const noKey = () => askUs({ url: "http://localhost:1" });
+// As the README and the guide say it, with a setting that TypeScript can't know is there.
+export const asTheReadmeSays = () => createAskUs({ database: process.env.DATABASE_URL });
+export const asTheGuideSays = () => createAskUs({
+  database: process.env.DATABASE_URL,
+  check: async (answer, thread) => (/\\d/.test(answer.text ?? "") ? { passed: false, why: "has a number in it" } : { passed: true }),
+});
 console.log(added.join(), sent.ok, typeof askUsMcp(copy), typeof askUsProxy(copy), typeof devAskUs, typeof askUs(createAskUs({ database: "postgres://localhost/none" })).for);
 `;
 
@@ -48,9 +54,17 @@ test("its names can be imported, and what they give works", () => {
   expect(run("node", "app.ts")).toBe("tell_the_makers,any_news,support_inbox,support_note,support_answer,support_approve false function function function function\n");
 });
 
+const typecheck = (file: string, ...more: string[]) =>
+  run(process.execPath, join(root, "node_modules/typescript/bin/tsc"), "--noEmit", "--strict", "--target", "ES2024", "--module", "nodenext", ...more, "--typeRoots", join(root, "node_modules/@types"), "--types", "node", file);
+
 test("it brings its types", () => {
-  const types = join(root, "node_modules/@types");
-  expect(run(process.execPath, join(root, "node_modules/typescript/bin/tsc"), "--noEmit", "--strict", "--target", "ES2024", "--module", "nodenext", "--skipLibCheck", "--typeRoots", types, "--types", "node", "app.ts")).toBe("");
+  expect(typecheck("app.ts", "--skipLibCheck")).toBe("");
+}, 60_000);
+
+test("its types need nothing it doesn't bring, for an app that checks its libraries' too", () => {
+  // Without ask-us/dev: PGlite's own types don't pass.
+  writeFileSync(join(app, "strict.ts"), ["", "/mcp", "/proxy", "/server"].map((path, n) => `export * as part${String(n)} from "ask-us${path}";\n`).join(""));
+  expect(typecheck("strict.ts")).toBe("");
 }, 60_000);
 
 test("it has the command, and the tables", () => {

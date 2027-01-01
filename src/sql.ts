@@ -16,6 +16,7 @@ const on = (db: pg.Pool | pg.PoolClient): Query => ({
   },
 });
 
+/** @internal Left out of the types that are published: they would need `@types/pg`, which an app may not have. */
 export function poolSql(pool: pg.Pool): Sql {
   // A connection lost while nothing uses it, such as when Postgres restarts. The next query opens another.
   pool.on("error", () => { console.error("ask-us: lost a connection to the database"); });

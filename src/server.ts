@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage } from "node:http";
 import { Readable } from "node:stream";
 import pg from "pg";
 import { humanOfTheApp, type Reaches } from "./callers.ts";
+import { reason } from "./failure.ts";
 import { handler, theApp, type Options } from "./http.ts";
 import { migrate } from "./migrate.ts";
 import { Database, setting } from "./setting.ts";
@@ -10,8 +11,9 @@ import { poolSql, type Sql } from "./sql.ts";
 /**
  * ask-us, on a Postgres database: the app's own will do, since its tables are in a schema of theirs, `ask_us`. Inside the app, give
  * it to `askUs`, `askUsProxy` or `askUsMcp` in place of an address and a key. `listen` runs it as a server of its own instead.
+ * With no database it throws at once, saying so: a setting that may be missing can be given as it is.
  */
-export function createAskUs({ database, ...options }: { database: string } & Options) {
+export function createAskUs({ database, ...options }: { database: string | undefined } & Options) {
   return askUsOn(poolSql(new pg.Pool({ connectionString: setting("database", Database, database) })), options);
 }
 
@@ -26,7 +28,7 @@ export function askUsOn(sql: Sql, options: Options = {}) {
       await tables;
     } catch (error) {
       tables = undefined;
-      console.error("ask-us: its tables couldn't be brought up to date:", error instanceof Error ? error.message : "failed");
+      console.error("ask-us: its tables couldn't be brought up to date:", reason(error));
       throw error;
     }
     return handle(request);
