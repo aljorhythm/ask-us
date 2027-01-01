@@ -1,7 +1,7 @@
 # ask-us — agent guide
 
-ask-us is a self-hosted service an app runs beside itself, so its users' agents can say what the app is missing and
-bring the answer back. TypeScript, on Node and Postgres.
+ask-us is a library an app runs inside its own server, so its users' agents can say what the app is missing and bring the
+answer back. It can also run as a service beside the app. TypeScript, on Node and Postgres.
 
 [product.md](product.md) says what it is, and [docs/design.md](docs/design.md) how it works: read both before building.
 Read [development.md](development.md) before changing code. Decisions are in [docs/adr](docs/adr/README.md), work items in
@@ -26,6 +26,8 @@ Follow the `dev-loop` skill. Here:
 
 ## Rules
 
+- **Each fact has one home.** What it is and why: `product.md`. How to add it: `docs/adding-it.md`. How it works: `docs/design.md`. What's left:
+  `todo/`. The README sums up, and elsewhere is a link.
 - **No app is named,** in code, docs, tests, commits or pull requests, not even as an example: write "the app". This
   repository is public. The one exception is
   [what exists already](docs/design-discussion.md#what-exists-already).

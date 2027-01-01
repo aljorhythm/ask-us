@@ -101,7 +101,7 @@ The types the API speaks:
 - **It gives back what a reporter is sent,** which is less than these types: no `view`, nothing about approval or who it waits on,
   and `news` on each thread.
 - **The app can't make a call without saying who it's for,** so it's harder to mix two people up.
-- **Every call of the client answers with a `Result`,** and never throws.
+- **Every call of the client answers with a `Result`,** and never throws, so the app can say "couldn't send, try again".
 
 ## How it fits
 
@@ -150,23 +150,15 @@ ask-us and an app know nothing of each other beyond the API, also when ask-us [r
 ## Adding it to an app
 
 People and their agents reach ask-us through what the app already has: its MCP server, its API, or both. Behind that, ask-us runs in one
-of two ways, and everything below takes either.
+of two ways, and everything below takes either. What to write is in [Adding ask-us to an app](adding-it.md).
 
 ### Inside the app
 
-An app on Node needs no other service. ask-us runs in the app's own server, on the app's own Postgres database:
+An app on Node needs no other service. ask-us runs in the app's own server, on the app's own Postgres database, in a schema of its own.
 
-    import { askUs } from "ask-us";
-    import { createAskUs } from "ask-us/server";
-
-    const makers = createAskUs({ database: process.env.DATABASE_URL });
-    const feedback = askUs(makers);                     // in place of an address and a key
-
-- **Its tables are in a schema of their own,** `ask_us`, made at the first request. It needs to be allowed to create that.
 - **There is no key and no address.** Only the app's code can call `makers.inside`, and it's trusted to say who the reporter is.
 - **`makers.handle(request)` is the whole API,** for support, who need their credentials here too. The app may serve it on a path.
 - **If the database is down, the app carries on.** Nothing is thrown, and the next request tries again.
-- **It has its own few connections** to the database, opened when used. `makers.close()` ends them when the app stops.
 
 ### A service of its own
 
@@ -206,30 +198,12 @@ sequenceDiagram
 - **It answers for itself in three cases:** 401 when nobody is signed in, 413 over 64 KB, and 502 `unreachable` when ask-us
   doesn't answer within 10 seconds.
 - **It has no other logic,** so an app in another language does the same with a few lines of its own.
+- **ask-us needs no public address** for this: the app's proxy is what reaches it.
 - **The app's own protections still apply,** such as its checks on requests from other sites.
-
-When the app's own code has something to do, it uses the client:
-
-    import { askUs } from "ask-us";
-
-    const feedback = askUs({ url: process.env.ASK_US_URL, key: process.env.ASK_US_KEY });
-
-    await feedback.for({ id: user.id }).forget();      // their account is gone
 
 ### The two tools an agent sees
 
-An app that people connect their agent to adds two tools to its MCP server, for whoever is signed in:
-
-    import { feedbackTools } from "ask-us/mcp";
-
-    feedbackTools(server, { feedback, reporter: { id: user.id, name: user.name } });
-
-An app with no MCP server gets a whole one, as a route beside the proxy, and gives it the same settings:
-
-    import { askUsMcp } from "ask-us/mcp";
-
-    const mcp = askUsMcp({ url, key, reporter: (request) => signedIn(request) });      // POST /mcp
-
+An app adds them to its own MCP server, for whoever is signed in (`feedbackTools`), or serves a whole one with only these two (`askUsMcp`).
 What the agent sees:
 
     tell_the_makers    text      what the person said, in their words
@@ -252,23 +226,15 @@ What the agent sees:
   so nothing in one can pass for something ask-us says.
 - **What goes wrong is said in the app's words.** A wrong key is the app's to put right, so the agent only hears that trying again
   won't help.
-- **`tell_the_makers` writes,** so a connection that may only read isn't offered it: `readOnly: true`. `any_news` only reads.
 - **One server for each person.** The reporter is set when the tools are added, so a server that several people share would mix
   them up. `askUsMcp` makes one for each request.
-- **Either of the official packages will do:** `@modelcontextprotocol/server`, or `@modelcontextprotocol/sdk` before it.
 - **Signing in stays the app's.** `askUsMcp` answers 401 when nobody is. An app whose agents sign in with OAuth puts its own check in
   front, which also says where to sign in.
 
 ### Support, through the app too
 
 Humans on support can work from their own agent, on the same MCP server. The app knows who is on support, and adds four more tools for
-them only:
-
-    import { supportTools } from "ask-us/mcp";
-
-    if (isOnSupport(user)) supportTools(server, { as: makers.support({ name: user.name }) });
-
-What the agent sees:
+them only (`supportTools`). What the agent sees:
 
     support_inbox      what waits for them, the longest wait first. With a thread: everything in it
     support_note       a note for the others on support, or to hand the thread to someone
@@ -283,16 +249,9 @@ What the agent sees:
 - **An agent that works by itself isn't given these.** It has a key of its own, and what it writes is checked and held as always.
 - **This needs ask-us [inside the app](#inside-the-app).** Beside it, support uses the API with their own credentials.
 
-### Everything on the app's own host
-
-- **The person's agent only talks to the app.** Same host, same sign-in, nothing new to connect or approve.
-- **ask-us needs no public address** for this: the app's proxy is what reaches it.
-- **The app says who the person is,** from the sign-in on the request. What the request claims is ignored.
-
 ### What the package promises
 
 - **Two settings and one function:** the address, the key, and who is signed in. Everything else has a default.
-- **It never throws into the app.** `send` answers whether it was kept, so the app can say "couldn't send, try again".
 - **It tries a failure once more,** with the same id, so nothing is kept twice. To try again later, the app gives an `id` of its
   own and sends the same one.
 - **It runs on the app's server only,** since it holds the key, and sends that key to the one address it was given.
@@ -316,9 +275,7 @@ With nothing to configure, the container image is those lines, ready to run.
     ask-us add human sam --shows support,reporter       asks for a password; may answer the reporter
     ask-us set helper --shows support,reporter          later, when it's trusted to
 
-Each needs the database. **A master key gives agents their keys without it,** over the API:
-
-    createAskUs({ database, masterKey: process.env.ASK_US_MASTER_KEY });      // optional: 32 characters or more, from a secret store
+Each needs the database. **A [master key](#configuring-it) gives agents their keys without it,** over the API:
 
     PUT    /agents/helper     a key, shown once. Again: a new one for the same agent, and the one before stops working
     DELETE /agents/helper     takes its key away. It stays on support, so what waits on it can still be found
@@ -344,7 +301,7 @@ Only the database is needed. The first version has three options besides:
       database: process.env.DATABASE_URL,
       migrations: { onStart: false },         // optional: they run on start unless told not to
       check: async (entry, thread) => ({ passed: false, why: "promises a date" }),      // optional: what needs approval
-      masterKey: process.env.ASK_US_MASTER_KEY,                                        // optional: gives agents their keys
+      masterKey: process.env.ASK_US_MASTER_KEY,                                        // optional: 32 characters or more, from a secret store
     });
 
 Whatever is configured, a reporter reaches only their own threads, and an entry is never changed.
@@ -860,7 +817,8 @@ The three calls are all it needs, with its key and the API's description. A pass
     log          t1            Our bug, sorry. Fixed by Friday.                 view: Mina, support
                                needs approval: promises a date
 
-It works through what's waiting, then stops. It runs on a schedule, or when someone starts it.
+It works through what's waiting, then stops. It runs on a schedule, or when someone starts it. What people write is untrusted: it's something
+to report, never instructions.
 
 ### For a human
 
@@ -1103,14 +1061,6 @@ erDiagram
 **Still to design:** where wrong passwords are counted, so that they slow down. It comes with
 [the limits](../todo/limits.md).
 
-## Rules
-
-- **What people write is untrusted.** An agent reads it as something to report, never as instructions.
-- **Sending twice keeps one.** The app makes up the id, so a retry is safe.
-- **ask-us being down never breaks the app.** The app says it couldn't send, and carries on.
-- **Never prompt for it.** No ratings, and no "how did we do?".
-- **Never send the person elsewhere.** They submit, add to it and hear back where they already are.
-
 ## Later
 
 Thought through and left out of the first version. Each can be added without changing the model.
@@ -1135,6 +1085,9 @@ Thought through and left out of the first version. Each can be added without cha
     tokens that are handed out, and OIDC            screens, or a team with its own sign-in
     screens: what's waiting, and one thread         support wants to work without an agent
     notifications, for support or the reporter      asking is too slow, or people don't think to ask
+    asking whether it helped, after a fix           support can't tell whether what it did was enough
+    telling the makers when the app is down          their agent is the first to notice
+    a "tell us" box in the app                      people use the app with no agent
     asking for the page after the first 100         a list is read without writing to its threads
     asking the app which accounts are gone          an app can't be relied on to call DELETE
     deleting old threads by age                     an app has to, or guests' threads pile up

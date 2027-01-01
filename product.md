@@ -6,7 +6,7 @@ The person's agent says what was needed, in the person's words. On the app's sid
 an agent, a person, or both together. An agent can answer by itself, and the app decides which answers a person must
 approve first. Nobody using the app opens anything new.
 
-**Status:** draft. The first loop is built ([how it works](docs/design.md)), and the rest is in [todo/](todo/README.md).
+How it works is in [the design](docs/design.md).
 
 ## The moment it's for
 
@@ -50,32 +50,9 @@ back.
 | A hosted feedback tool for agents | yes | not that we found | yes | rarely |
 | **ask-us** | **yes** | **yes** | **yes** | **yes** |
 
-### For whoever runs the product
+What each side gets from that is [in the README](README.md#why-have-it).
 
-Hear what you'd never have heard, and be able to answer it.
-
-| Today | With ask-us |
-| --- | --- |
-| Someone's agent says "the app can't do that", and you never know | You get it at that moment, in their words, with what it's about |
-| They have to find a support page and explain it again | Their agent sends it, with their yes |
-| An answer needs a support team | An agent looks into it and answers, and a person approves what's risky |
-| A ticket is closed, whether or not it helped | Nothing closes. They answer back in the same place |
-| What to build next is a guess | What's missing or broken most is a question you can ask the log |
-
-### For whoever builds it
-
-One route to add, and it doesn't tangle with your app.
-
-| Usually | With ask-us |
-| --- | --- |
-| Copy your users into another system, and keep them in step | No users to copy: the app says who is asking, on each request |
-| Another vendor holds what your users said | It stays in a database you run |
-| A widget or an SDK in every client | One route on the server, and one line for agents: two tools in the app's connector, or a connector of its own |
-| Statuses and workflows to set up | A log that is only added to, and who it's waiting on |
-| Tied to one framework | An HTTP API, with a small TypeScript client if you want it |
-| Support access is all or nothing | Each agent or person may answer, or needs approval, and the log shows who did what |
-
-**What it costs:** one more service to deploy, back up and upgrade for each app.
+**What it costs:** a schema in the app's own database. Where it runs as a service of its own, one more thing to deploy, back up and upgrade.
 
 Each part exists somewhere. What we didn't find is all of it in one project
 ([what we looked at](docs/design-discussion.md#what-exists-already)).
@@ -221,22 +198,8 @@ The app has product docs and an API reference, and they've already been tried. a
 **It works when** an agent meets something an app can't do, tells the makers with the person's yes, support
 looks into it, a person approves the answer if it needs that, and it comes back through the same agent.
 
-Later, not now:
-
-- Being told there's a reply without asking.
-- After a fix, being asked whether it helped.
-- Telling the makers at once when the app is down.
-- Screens for people on support, and signing in with OIDC. Until then they use the API with a username and password, or
-  an agent of their own.
-- A "tell us" box in the app, for someone with no agent.
-- Telling support that something is waiting. At first they look, or an agent runs on a schedule.
+What comes later, and when it's worth adding: [the design](docs/design.md#later).
 
 ## Not this
 
 A hosted service, voting boards, live chat, ticket numbers and statuses, satisfaction surveys, or queues and rotas for a support team.
-
-## How it works
-
-Each app runs its own ask-us behind it. The app passes requests on to it from its own host, and
-configures its copy in code. The design is in
-[docs/design.md](docs/design.md).
