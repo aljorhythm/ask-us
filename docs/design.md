@@ -325,11 +325,10 @@ An agent that supports several apps is given each copy's address and a key to it
 
 ## Configuring it
 
-Only the database is needed. The first version has three options besides:
+Only the database is needed. The first version has two options besides:
 
     createAskUs({
       database: process.env.DATABASE_URL,
-      limits: { perReporterPerDay: 20 },      // optional
       migrations: { onStart: false },         // optional: they run on start unless told not to
       check: async (entry, thread) => ({ passed: false, why: "promises a date" }),      // optional: what needs approval
     });
@@ -826,23 +825,22 @@ database directly, through one read-only view:
 
 ## Limits on sending
 
-Sending is easy, and an agent can send in a loop, so ask-us limits it.
+Nobody is limited in how often they send. If someone abuses it, support limits that one person, and nobody else notices anything.
 
-    limit                              default
-    entries from one reporter          20 a day
-    entries from all reporters         500 a day
-    text of one entry                  4,000 characters
-    refs and data of one entry         4 KB
+    limit                                     who it's for
+    messages a day, or none at all            one reporter, set by a human on support (not built)
+    text of one entry, 4,000 characters       everyone
+    refs and data of one entry, 4 KB          everyone
 
-- **The limits are in ask-us,** so an app gets them without writing any. Each is a setting.
-- **A retry doesn't count.** The same id is the same feedback.
+- **It's for that reporter until it's taken off.** Support sees on their threads that they are limited.
+- **They can still read,** and what they sent before stays.
 - **The person is told plainly,** and nothing is dropped in silence:
 
-      Agent    That's 20 today, which is the most the app takes. You can send this one tomorrow.
+      Agent    They take no more from you today. You can send this one tomorrow.
 
-- **The app is told too:** the answer is a 429 with when to try again, and `send` returns it rather than throwing.
-- **A guest can get a new id** by starting again, so the whole app's limit is what holds there.
-- **The whole app's limit protects support:** a person's time, and an agent's cost for every read.
+- **The app is told too:** the answer is a 429, with when to try again if there is a time, and `send` returns it rather than throwing.
+- **Until it's built, the app can stop someone itself:** with `readOnly: true` on the tools, their agent can read the answers and not send.
+- **A guest can get a new id** by starting again. An app with guests limits those itself.
 
 ## Accounts that are gone
 
@@ -870,7 +868,7 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
     approve one                            POST /threads/:id/log, with approve     entries.release                    yes
     say that nothing is owed               POST /threads/:id/log, with to          entries.expected_actors            yes
     never keep the same thing twice        any POST, with the same id              entries.id, sent                   yes
-    limit how much is sent in a day        any POST by a reporter                  entries.at, by reporter            no
+    limit one person who abuses it         any POST by that reporter               entries.at, by reporter            no
     delete someone's threads               DELETE /reporter                        threads, and their entries         yes
     let someone in, or take them away      ask-us add, set                         callers                            add only
     ask what's missing most                SQL, on one read-only view              entries                            no
@@ -970,7 +968,7 @@ One shape, with a message that says what to do next, since it's often an agent t
     409      newer_entry       something they can view was added after the one they saw
     409      id_reused         the same id, with different content
     413      too_long          over the limit for one entry, or a body over 64 KB
-    429      too_many          over a limit for the day, with retryAt (not built)
+    429      too_many          this reporter was limited by support (not built)
     500      broken            ask-us failed: try again in a while
 
 ### Changes to it
