@@ -27,7 +27,7 @@ Follow the `dev-loop` skill. Here:
 ## Rules
 
 - **No app is named,** in code, docs, tests, commits or pull requests, not even as an example: write "the app". This
-  repository is meant to be public. The one exception is
+  repository is public. The one exception is
   [what exists already](docs/design-discussion.md#what-exists-already).
 - **The design comes first.** Where the code has to differ from `docs/design.md`, change the design in the same PR.
 - **Lean:** build what the first version lists. What's under "Later" waits until something needs it.

@@ -2,16 +2,16 @@
 
 All that an app on Node 24 or newer writes, with every import. How it works behind that is in [the design](design.md).
 
-ask-us isn't on npm yet. Until then it installs from git, which needs access to this repository while it's private:
+ask-us isn't on npm yet. Until then it installs from git:
 
 ```bash
 npm install github:aljorhythm/ask-us
 ```
 
-**Where your app is built can't read this repository,** such as CI or a container image? Keep the package in yours, as a file:
+**Where your app is built has no git,** such as a small container image? Keep the package in your repository, as a file:
 
 ```bash
-npm pack github:aljorhythm/ask-us --pack-destination vendor      # where you have access: writes vendor/ask-us-0.0.0.tgz
+npm pack github:aljorhythm/ask-us --pack-destination vendor      # where you have git: writes vendor/ask-us-0.0.0.tgz
 npm install ./vendor/ask-us-0.0.0.tgz                            # and commit both: the lockfile has the file's hash
 ```
 

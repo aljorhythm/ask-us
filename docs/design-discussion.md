@@ -77,6 +77,9 @@ Looked at on 2026-12-27, from READMEs and product pages; none was run. The idea 
 - **[Most Loved Product](https://mostlovedproduct.com/)** is the closest to the problem here: one call adds a
   `submit_feedback` tool to an app's own server. It is hosted and paid, and takes no user identity, so nobody can be
   answered.
+- **[Patchwork MCP](https://patchworkmcp.com/)** (looked at on 2027-01-01) adds a tool with one file, groups what agents report, and drafts pull
+  requests from it. It is hosted, free to $99 a month, and says it can be self-hosted. It can reply to an agent that
+  reports the same thing again. Its page doesn't say that an answer reaches the person, or that a person approves it.
 - **[Manufact](https://manufact.com/platform/feedback)** adds a `send_feedback` tool at its hosted gateway.
 - **[Modem](https://modem.ai/docs/api/feedback/mcp-server)** runs a feedback server for an app's own agent to use.
 - **[Sanity](https://www.sanity.io/engineering/how-to-get-product-feedback-from-agents)** built such a tool for its own

@@ -62,6 +62,7 @@ yet; [Adding it to an app](docs/adding-it.md) is all you write, and says how to 
 - [docs/design.md](docs/design.md): how it works.
 - [docs/examples](docs/examples/README.md): whole conversations, request by request.
 - [docs/design-discussion.md](docs/design-discussion.md): how the design got here, and what was turned down.
+- [docs/release-plan.md](docs/release-plan.md): how it gets published, and why it's free.
 - [development.md](development.md): how to work on it.
 
 [MIT licence](LICENSE).

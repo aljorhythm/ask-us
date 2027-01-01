@@ -14,7 +14,6 @@ What's left:
 
 - **Production has never run:** [its first deploy](go-live.md), from a computer with a browser.
 - **Before it's open to everyone** (`ASK_US_PEOPLE` is `anyone`): what the personas find ([a skill for that](explore-both-sides.md)),
-  [limiting one person](limits.md), a privacy page, deleting what someone wrote when they ask, and the repository being public, since the app
-  serves its docs.
+  [limiting one person](limits.md), a privacy page, and deleting what someone wrote when they ask.
 - **An agent whose sign-in goes back to a site other than Claude's** is refused. Add its address to `hostedClients` in
   [app/sign-in.ts](../app/sign-in.ts) when someone needs it.
