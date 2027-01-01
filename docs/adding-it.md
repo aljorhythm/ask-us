@@ -38,7 +38,8 @@ export const feedback = askUs(makers);
   has to be allowed to create a schema.
 - **It takes an address and opens its own connections,** at most 10, and only while they're used. It can't use a pool or client of yours.
 - **No key, no address, no other service.** If the database is down your app carries on.
-- **`await makers.close()`** when your server stops.
+- **`await makers.close()`** when your server stops, once it takes no more requests. It waits for what is being read or written, and whatever
+  starts after it fails.
 
 ## 2. Let people's agents reach you
 

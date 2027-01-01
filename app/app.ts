@@ -6,19 +6,31 @@ import { z } from "zod";
 import { askUs } from "../src/client.ts";
 import { feedbackTools, supportTools, type ToolServer } from "../src/mcp.ts";
 import type { askUsOn } from "../src/server.ts";
+import { contents, part } from "./docs.ts";
 import type { Person } from "./sign-in.ts";
 
 const pages = { overview: "README.md", adding_it: "docs/adding-it.md", product: "product.md", design: "docs/design.md" };
-const Page = z.object({ page: z.enum(["overview", "adding_it", "product", "design"]) });
+const Page = z.object({
+  page: z.enum(["overview", "adding_it", "product", "design"]),
+  part: z.string().optional().describe("One part of the page, by its heading, such as: The check. Or the end of a link to it, such as: #the-check."),
+});
+const tooLong = 16_000; // characters: a page longer than this is read in parts
 
 function docsTool(server: ToolServer): void {
   server.registerTool("read_docs", {
     title: "Read ask-us's docs",
     description: `ask-us lets the people who use an app tell its makers what is missing or broken, through their own agent, and brings the answer back. Use this to add it to an app, or to answer a question about it.
-overview: what it is. adding_it: everything to write to add it to an app, and usually all you need for that. product: what it's like, and why. design: how all of it works, too long to read in one go.`,
+overview: what it is. adding_it: everything to write to add it to an app, and usually all you need for that. product: what it's like, and why. design: how all of it works. It's long, so without a part you get the list of its parts.`,
     inputSchema: Page,
     annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: false },
-  }, async (input) => ({ content: [{ type: "text", text: await readFile(new URL(`../${pages[Page.parse(input).page]}`, import.meta.url), "utf8") }] }));
+  }, async (input) => {
+    const asked = Page.parse(input);
+    const text = await readFile(new URL(`../${pages[asked.page]}`, import.meta.url), "utf8");
+    if (asked.part === undefined) return { content: [{ type: "text", text: text.length > tooLong ? contents(text) : text }] };
+    const found = part(text, asked.part);
+    if (found !== undefined) return { content: [{ type: "text", text: found }] };
+    return { isError: true, content: [{ type: "text", text: `${asked.page} has no part with that heading.\n\n${contents(text)}` }] };
+  });
 }
 
 export type AppOptions = {
