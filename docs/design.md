@@ -421,7 +421,64 @@ The log is the thread, in order. One table holds it, and nothing in it says what
   to sort, such as a label, goes there.
 - **Deleting a thread deletes its log.**
 
+## Who can reach a thread
+
+*Designed, and not built yet: [the work item](../todo/who-reaches-a-thread.md). Until then, all of support reaches every thread.*
+
+**Not everyone on support needs to read what everyone said.** So a thread can be reached by its reporter, and by whoever on support it
+ever waited on by name. A few people reach them all, so that a new one is found and handed on.
+
+    who                                    reaches
+    the reporter                           their own threads
+    on support, with reaches: "tagged"     each thread that ever waited on them by name
+    on support, with reaches: "all"        every thread
+
+Mina writes. Sam reaches all, as does helper, an agent. Kim and Lee are humans who reach what they're tagged in:
+
+    when    what happens                                       waits on         who reaches it on support
+    10:02   Mina     My chart is empty.                        support          helper, Sam
+    10:46   helper   A skipped day draws nothing. to: [Kim]    Kim              helper, Sam, Kim
+    11:15   Kim      Our bug, sorry. We're fixing it.          nobody           helper, Sam, Kim
+    18:10   Mina     Still empty.                              support          helper, Sam, Kim
+
+Lee is never told that there is such a thread.
+
+- **Tagging is sharing.** There is no list of members to keep: `to: ["Kim"]` asks Kim to act and lets Kim in, and the log says who did it.
+  Whoever reaches a thread can tag, so Kim can bring in Lee.
+- **Only by name.** A new message waits on `support`, and a held answer on a human, which would be everyone. Those let nobody in.
+- **Once in, still in.** It's whoever it *ever* waited on, so Kim can look back at what they answered, and sees when Mina writes again.
+- **With the whole thread,** what was written before included, or Kim couldn't answer well. Inside it, `view` decides as always:
+  [an entry](#who-can-view-an-entry) that isn't for Kim is left out.
+- **One rule, for everything.** Reading, listing, writing, approving and tagging all need it. Permission to answer doesn't give it: Kim may
+  approve an answer, in a thread Kim reaches.
+- **What can't be reached isn't there.** It's `not_found`, as another reporter's is. It's in no list and no count, and looking up a
+  reporter gives only the threads that can be reached.
+
+**Nothing new is kept in a thread.** Every entry has who the thread waited on after it, so who it ever waited on is read from the log, and
+the threads there are today need no change.
+
+### Who reaches all
+
+`reaches` is a setting of each one on support, beside `shows`, and looked up on every request.
+
+    added                                                      reaches, unless told otherwise
+    a human: ask-us add human, makers.support({ name })        tagged
+    an agent: ask-us add agent, the master key                 all
+    whoever is on support already, when this comes             all: nobody loses what they had
+
+- **A human has to be let in, and an agent doesn't,** since an agent is usually who looks first. Either can be set to the other.
+- **The app says it for its own humans,** each time: `makers.support({ name: "Sam", reaches: "all" })`.
+- **Somebody has to reach all,** and a human among them: what an agent wrote waits for one. ask-us doesn't enforce it. `GET /support` says who
+  reaches what, so it can be seen.
+- **An agent that reaches all can tell what it read.** It can tag anyone, and write what it knows from one thread into another. Give
+  `all` only to one that is trusted with it.
+
+**Left out for now:** taking someone out of one thread, letting someone in without asking them to act, and groups.
+[The options](adr/0002-who-reaches-a-thread.md), and why this one.
+
 ## Who can view an entry
+
+*In a thread they can reach.*
 
 Each entry says who can view it. The server enforces it, and no caller is trusted to hide what it was sent.
 
@@ -613,6 +670,7 @@ What each kind of entry does:
 
 - **What is controlled is who can be tagged.** Any other name is refused, and the error lists the right ones. A reporter learns
   no name that they haven't seen in the thread.
+- **Tagging someone by name lets them into the thread,** for good ([Who can reach a thread](#who-can-reach-a-thread)).
 - **Only someone who can view the entry can be tagged,** so nobody is asked to act on what they can't see, and an agent's answer
   can't call the reporter before it's approved.
 - **`support` is everyone on it, agents and humans.** Who looks first is for whoever runs it to decide, and not for ask-us: an agent
@@ -738,7 +796,7 @@ flowchart LR
   sign in would lose their threads.
 - **Identity grants nothing.** A name, a type or a role is a label. "Team admin" opens nothing.
 - **`allow` is the one place permission is decided,** on every request, as things are now. Its rules are
-  [Who may write what](#who-may-write-what), [Approving](#approving) and [Nothing more is needed](#nothing-more-is-needed).
+  [Who can reach a thread](#who-can-reach-a-thread), [Who may write what](#who-may-write-what), [Approving](#approving) and [Nothing more is needed](#nothing-more-is-needed).
 
 **In the first version all three are inside ask-us, and run on each request.** A caller sends its credentials each
 time, and the app says which reporter it is acting for:
@@ -769,7 +827,7 @@ the same API for all four.
 
 - **ask-us calls nobody.** Whoever it waits on asks, as often as they like. There is no queue beside the log, and nothing
   to subscribe to.
-- **`me` is whoever is asking,** by their credentials: every thread that waits on them, or on all of support.
+- **`me` is whoever is asking,** by their credentials: every thread they can reach that waits on them, or on all of support.
 - **`reporter`, or a name on support, says who else it waits on:** where a reply was asked for and hasn't come, or what Sam has to do.
 - **`sortBy=earliestLastLog` puts the longest wait first,** so no thread is left behind by newer ones.
 - **The list empties itself.** Someone who writes to a thread passes the turn, and it leaves their list. The next 100 are
@@ -876,6 +934,7 @@ Every need in [product.md](../product.md), and what fulfils it. **Built** is on 
     find what's waiting on support         GET /threads?waitingOn=me               entries.expected_actors, the last  yes
     look up a reporter                     GET /threads?reporter=u2                threads.reporter_id                yes
     see who there is to tag                GET /support                            callers                            yes
+    keep a thread to those it's for        every call                              callers.reaches, entries            no
     write between support                  POST /threads/:id/log                   entries.view                       yes
     answer the reporter                    POST /threads/:id/log, with view        entries.view, gate; callers.shows  yes
     stop a risky answer, saying why        the same call: ask-us decides           entries.gate                       yes
