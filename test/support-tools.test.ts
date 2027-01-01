@@ -38,7 +38,7 @@ async function connect(as: Parameters<typeof supportTools>[1]["as"]) {
   };
   return { client, call };
 }
-const sam = () => connect(makers.support({ name: "Sam" }));
+const sam = () => connect(makers.support({ name: "Sam", reaches: "all" }));
 const mina = () => askUs(makers).for({ id: user, name: "Mina" });
 const send = async (text: string) => {
   const sent = await mina().send({ text });

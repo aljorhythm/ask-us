@@ -66,6 +66,8 @@ Write a note to the rest of support
 
 Who is on support, to tag by name
   GET /support
+  "reaches" is which threads each can see: "all", or "tagged" for those that ever waited on them by name. Tagging someone
+  by name lets them into the whole thread, for good. One that you can't reach is not_found.
 
 Answer the reporter. "after" is the id of the last entry you read
   POST /threads/{id}/log

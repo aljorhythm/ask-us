@@ -16,7 +16,7 @@ const more = (...args: string[]) => add(sql, args, () => Promise.resolve(passwor
 const key = await more("app");
 const helper = await more("agent", "helper", "--shows", "support,reporter");
 const trainee = await more("agent", "trainee");
-await more("human", "sam", "--shows", "support,reporter");
+await more("human", "sam", "--shows", "support,reporter", "--reaches", "all");
 await more("human", "kim");
 
 const first = Number(process.env.PORT ?? 3000);
@@ -55,6 +55,8 @@ ask-us is at ${at.ask}.
     trainee   an agent, may not         Authorization: Bearer ${trainee}
     sam       a human, may answer       curl -u sam:${password}
     kim       a human, may not          curl -u kim:${password}
+
+kim reaches only the threads kim is tagged in by name. The others reach them all.
 
     curl -u sam:${password} '${at.ask}/threads?waitingOn=me'
 

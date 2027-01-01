@@ -39,7 +39,7 @@ test("the proxy and the MCP server take it as they take an address and a key", a
 test("support still needs credentials, and nobody can pass for the app", async () => {
   const sent = await askUs(makers).for({ id: user }).send({ text: "My chart is empty." });
   if (!sent.ok) throw new Error(sent.code);
-  await addHuman(sql, { name: "sam", password: "correct horse", shows: support });
+  await addHuman(sql, { name: "sam", password: "correct horse", shows: support, reaches: "all" });
   const read = (headers: Record<string, string>) => makers.handle(new Request(`https://app.example/threads/${sent.value.thread}`, { headers }));
   expect((await read({ authorization: `Basic ${btoa("sam:correct horse")}` })).status).toBe(200);
   expect((await read({ "ask-us-reporter": `id=${user}` })).status).toBe(401);

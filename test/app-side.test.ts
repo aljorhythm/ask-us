@@ -18,7 +18,7 @@ let user: string;
 beforeAll(async () => {
   const sql = await testDb();
   key = await addKey(sql, { type: "app", name: "app" });
-  await addHuman(sql, { name: "sam", password: "correct horse", shows: toAll });
+  await addHuman(sql, { name: "sam", password: "correct horse", shows: toAll, reaches: "all" });
   ask = await serve(sql, 0);
   url = `http://localhost:${String(ask.port)}`;
 }, 60_000);

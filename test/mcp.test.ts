@@ -22,7 +22,7 @@ beforeAll(async () => {
   const sql = await testDb();
   key = await addKey(sql, { type: "app", name: "app" });
   helper = `Bearer ${await addKey(sql, { type: "agent support", name: "helper", shows: all })}`;
-  await addHuman(sql, { name: "Sam", password: "correct horse", shows: all });
+  await addHuman(sql, { name: "Sam", password: "correct horse", shows: all, reaches: "all" });
   ask = await serve(sql, 0, { check: () => Promise.resolve({ passed: true }) });
   url = `http://localhost:${String(ask.port)}`;
 }, 60_000);

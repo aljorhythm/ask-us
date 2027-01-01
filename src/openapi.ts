@@ -27,7 +27,7 @@ const Listed = z.strictObject({ id: z.uuid(), reporter: StoredActor.strict(), wa
 export const ThreadOut = z.strictObject({ thread: Whole });
 export const ThreadsOut = z.strictObject({ threads: z.array(Listed), more: z.boolean().describe("Whether there are more than these. Ask for up to 100, or sort the other way.") });
 export const KeptOut = z.strictObject({ entry: EntryOut, since: z.array(EntryOut).optional().describe("For a reporter only: what the others wrote since the reporter's entry before this one. They may not have read it.") });
-export const SupportOut = z.strictObject({ support: z.array(z.strictObject({ name: z.string(), type: z.enum(["agent support", "human support"]), mayAnswer: z.boolean().describe("Whether they may answer the reporter. An answer from an agent is still checked.") })) });
+export const SupportOut = z.strictObject({ support: z.array(z.strictObject({ name: z.string(), type: z.enum(["agent support", "human support"]), mayAnswer: z.boolean().describe("Whether they may answer the reporter. An answer from an agent is still checked."), reaches: z.enum(["all", "tagged"]).describe("Every thread, or only those that ever waited on them by name.") })) });
 export const AgentOut = z.strictObject({ name: z.string(), key: z.string().describe("Shown this once: only a hash of it is kept.") });
 export const ErrorOut = z.strictObject({ error: z.strictObject({ code: z.string(), message: z.string().describe("What to do next.") }) });
 
@@ -38,6 +38,9 @@ A thread is a conversation with one reporter: a log of entries, only ever added 
 **Who calls.** Support uses its own credentials: an agent a key (Bearer), a human a username and password (Basic). The app uses its
 key together with the Ask-Us-Reporter header, and then acts as that one reporter. Reporters reach only their own threads: another's
 is "not_found", as if it weren't there.
+
+**Who on support reaches a thread.** Each one \`reaches\` all of them, or only those that ever waited on them by name (\`tagged\`). So tagging
+someone by name lets them into the whole thread, for good. A thread they can't reach is "not_found" too, and is in no list.
 
 **Who can view an entry.** A reporter's entries are for them and all of support. Support's are for support only, unless \`view\`
 includes the reporter. What someone can't view is left out, with nothing to show that it's there.

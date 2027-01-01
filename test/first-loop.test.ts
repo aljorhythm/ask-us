@@ -25,7 +25,7 @@ beforeAll(async () => {
   handle = handler(sql);
   app = `Bearer ${await addKey(sql, { type: "app", name: "app" })}`;
   helper = `Bearer ${await addKey(sql, { type: "agent support", name: "helper" })}`;
-  await addHuman(sql, { name: "sam", shows: toAll, password: "correct horse" });
+  await addHuman(sql, { name: "sam", shows: toAll, password: "correct horse", reaches: "all" });
   sam = `Basic ${btoa("sam:correct horse")}`;
 }, 60_000);
 
@@ -142,7 +142,7 @@ describe("what support writes", () => {
   });
 
   test("a human who may not answer is held too", async () => {
-    await addHuman(sql, { name: "new", password: "battery staple" });
+    await addHuman(sql, { name: "new", password: "battery staple", reaches: "all" });
     const { reporter, first, thread } = await started();
     const held = await write({ authorization: `Basic ${btoa("new:battery staple")}` }, thread, { after: first, view: toAll, text: "Hi!" });
     expect(OneEntry.parse(held.body).entry).toMatchObject({ approval: { neededFrom: "human" } });

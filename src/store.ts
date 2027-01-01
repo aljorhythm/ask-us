@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { covers, matchesAny, sameIdentity, type Actor, type Match, type Tagged } from "./actor.ts";
-import { support } from "./callers.ts";
+import { support, type Reaches } from "./callers.ts";
 import { verdict, type Check, type Verdict } from "./check.ts";
 import { Entry, Expected, Matcher, sent, shown, Thread, turn, type NewEntry } from "./entry.ts";
 import { Failure } from "./failure.ts";
@@ -13,18 +13,18 @@ const reporter: Match = { type: "reporter" };
 const everyone: Match[] = [reporter, ...support];
 
 /** Someone reading or writing, and what they may do now. */
-export type Someone = { actor: Actor; shows: Match[] };
+export type Someone = { actor: Actor; shows: Match[]; /** Support's only. */ reaches?: Reaches };
 
 export async function startThread(sql: Sql, reporter: Someone, entry: NewEntry) {
   return sql.transaction(async (tx) => {
     // Two retries at once: the second waits here, then finds the first's thread.
     await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [entry.id]);
     const again = await earlier(tx, reporter.actor, entry);
-    if (again) return whole(tx, reporter.actor, again.thread);
+    if (again) return whole(tx, reporter, again.thread);
     const id = randomUUID();
     await tx.query("INSERT INTO ask_us.threads (id, reporter_id, reporter) VALUES ($1, $2, $3)", [id, reporter.actor.identity.id, JSON.stringify(reporter.actor)]);
     await append(tx, reporter, id, [], entry);
-    return whole(tx, reporter.actor, id);
+    return whole(tx, reporter, id);
   });
 }
 
@@ -32,7 +32,7 @@ export async function addEntry(sql: Sql, writer: Someone, threadId: string, entr
   // Before the thread is locked, since it can take a while. What is added meanwhile is found below, by `after`.
   const checked = check && (await ask(sql, writer, threadId, entry, check));
   return sql.transaction(async (tx) => {
-    await reach(tx, writer.actor, threadId, "FOR UPDATE"); // one writer at a time, so entries have one order
+    await reach(tx, writer, threadId, "FOR UPDATE"); // one writer at a time, so entries have one order
     const again = await earlier(tx, writer.actor, entry, threadId);
     const log = await readLog(tx, threadId);
     const kept = again?.entry ?? (await append(tx, writer, threadId, log, entry, checked));
@@ -42,7 +42,7 @@ export async function addEntry(sql: Sql, writer: Someone, threadId: string, entr
 
 /** What the check says of an agent's answer, if it needs one. */
 async function ask(sql: Query, writer: Someone, threadId: string, entry: NewEntry, check: Check): Promise<Verdict | undefined> {
-  const { reporter } = await reach(sql, writer.actor, threadId);
+  const { reporter } = await reach(sql, writer, threadId);
   if (await earlier(sql, writer.actor, entry, threadId)) return undefined;
   const log = await readLog(sql, threadId);
   if (!decide(writer, log, entry, await tagged(sql, writer.actor, log, entry)).unchecked) return undefined;
@@ -50,13 +50,13 @@ async function ask(sql: Query, writer: Someone, threadId: string, entry: NewEntr
   return verdict(check, { id, actor: writer.actor, text, refs, data }, { id: threadId, reporter, log: log.map((e) => shown(e, log)) });
 }
 
-export async function readThread(sql: Query, reader: Actor, id: string) {
+export async function readThread(sql: Query, reader: Someone, id: string) {
   await reach(sql, reader, id);
   return whole(sql, reader, id);
 }
 
 /** Threads with the first and last entry their reader can view that says something, by the time of the last, and whether there are more. */
-export async function listThreads(sql: Query, reader: Actor, filter: Filter) {
+export async function listThreads(sql: Query, { actor: reader, reaches }: Someone, filter: Filter) {
   const viewable = "(ask_us.matches(e.view, $1, $2::jsonb) OR e.actor->'identity' = $2::jsonb OR ($1 = 'reporter' AND e.release IS NOT NULL))";
   // Not one that only says who is expected: it would hide what was said last.
   const saysSomething = "(e.text IS NOT NULL OR e.refs IS NOT NULL OR e.data IS NOT NULL OR e.release IS NOT NULL)";
@@ -72,10 +72,11 @@ export async function listThreads(sql: Query, reader: Actor, filter: Filter) {
      CROSS JOIN LATERAL (SELECT e.* FROM ask_us.entries e WHERE e.thread = t.id AND ${viewable} AND ${saysSomething} ORDER BY e.n DESC LIMIT 1) last_
      WHERE ($3::text IS NULL OR t.reporter_id = $3) AND (NOT $4::boolean OR ask_us.matches(now_.expected_actors, $1, $2::jsonb))
        AND ($7::jsonb IS NULL OR now_.expected_actors @> $7::jsonb)
+       AND ($8::jsonb IS NULL OR ${everWaitedOn("t.id", "$8")})
        AND (NOT $6::boolean OR last_.actor->>'type' <> 'reporter')
      ORDER BY last_.at ${filter.sortBy === "earliestLastLog" ? "ASC" : "DESC"}, t.id
      LIMIT $5`,
-    [reader.type, JSON.stringify(reader.identity), reader.type === "reporter" ? reader.identity.id : (filter.reporter ?? null), filter.waitingOn === "me", filter.limit + 1, filter.news === "true", on && JSON.stringify(on)],
+    [reader.type, JSON.stringify(reader.identity), reader.type === "reporter" ? reader.identity.id : (filter.reporter ?? null), filter.waitingOn === "me", filter.limit + 1, filter.news === "true", on && JSON.stringify(on), reader.type === "reporter" || reaches === "all" ? null : byName(reader)],
   );
   const Listed = Thread.extend({ expected_actors: z.array(Expected), held: z.array(Entry), messages: z.number(), first: Entry, last: Entry });
   const threads = z.array(Listed).parse(rows.slice(0, filter.limit));
@@ -99,11 +100,16 @@ export async function forget(sql: Query, reporter: Actor): Promise<void> {
   await sql.query("DELETE FROM ask_us.threads WHERE reporter_id = $1", [reporter.identity.id]);
 }
 
-/** The thread, if they can reach it. One that isn't theirs answers the same as one that isn't there. */
-async function reach(sql: Query, who: Actor, id: string, lock = ""): Promise<Thread> {
+/** Whether a thread ever waited on someone by name: that lets them in, for good. Each entry has who it waited on after it. */
+const everWaitedOn = (thread: string, whom: string) => `EXISTS (SELECT 1 FROM ask_us.entries e WHERE e.thread = ${thread} AND e.expected_actors @> ${whom}::jsonb)`;
+const byName = ({ identity }: Actor) => JSON.stringify([{ identity }]);
+
+/** The thread, if they can reach it. One that they can't answers the same as one that isn't there. */
+async function reach(sql: Query, { actor: who, reaches }: Someone, id: string, lock = ""): Promise<Thread> {
   const rows = z.array(Thread).parse(await sql.query(`SELECT id, reporter FROM ask_us.threads WHERE id = $1 ${lock}`, [id]));
   const thread = rows[0];
-  if (!thread || (who.type === "reporter" && !sameIdentity(thread.reporter.identity, who.identity))) throw new Failure("not_found", "There is no such thread.");
+  const theirs = async () => (who.type === "reporter" ? thread && sameIdentity(thread.reporter.identity, who.identity) : reaches === "all" || (await sql.query(`SELECT 1 WHERE ${everWaitedOn("$1", "$2")}`, [id, byName(who)])).length > 0);
+  if (!thread || !(await theirs())) throw new Failure("not_found", "There is no such thread.");
   return thread;
 }
 
@@ -134,8 +140,9 @@ async function readLog(sql: Query, thread: string): Promise<Entry[]> {
   return z.array(Entry).parse(await sql.query("SELECT * FROM ask_us.entries WHERE thread = $1 ORDER BY n", [thread]));
 }
 
-async function whole(sql: Query, reader: Actor, id: string) {
-  const { reporter } = await reach(sql, reader, id);
+async function whole(sql: Query, someone: Someone, id: string) {
+  const { reporter } = await reach(sql, someone, id);
+  const reader = someone.actor;
   const log = await readLog(sql, id);
   const theirs = seenBy(reader, log);
   return { id, reporter, ...turn(log.at(-1)?.expected_actors ?? [], heldNow(log).filter(canView(reader)), theirs.at(-1), reader), log: theirs.map((e, _, seen) => sent(e, reader, seen)) };
@@ -256,11 +263,11 @@ function hasRead(writer: Actor, log: Entry[], entry: NewEntry): void {
 const heldNow = (log: Entry[]) => log.slice(log.findLastIndex((e) => e.actor.type === "human support") + 1).filter((e) => e.gate?.passed === false);
 const waitsForHuman = (log: Entry[]) => heldNow(log).length > 0;
 
-const OnSupport = z.object({ id: z.string(), type: z.enum(["agent support", "human support"]), name: z.string(), shows: z.array(Matcher) });
-const onSupport = async (sql: Query) => z.array(OnSupport).parse(await sql.query("SELECT id, type, name, shows FROM ask_us.callers WHERE type <> 'app' ORDER BY name"));
+const OnSupport = z.object({ id: z.string(), type: z.enum(["agent support", "human support"]), name: z.string(), shows: z.array(Matcher), reaches: z.enum(["all", "tagged"]) });
+const onSupport = async (sql: Query) => z.array(OnSupport).parse(await sql.query("SELECT id, type, name, shows, reaches FROM ask_us.callers WHERE type <> 'app' ORDER BY name"));
 
 /** Who is on support, to tag by name. */
 export async function listSupport(sql: Query, reader: Actor) {
   if (reader.type === "reporter") throw new Failure("not_allowed", "Only support can ask who is on support.");
-  return (await onSupport(sql)).map(({ name, type, shows }) => ({ name, type, mayAnswer: shows.some((m) => m.type === "reporter") }));
+  return (await onSupport(sql)).map(({ name, type, shows, reaches }) => ({ name, type, mayAnswer: shows.some((m) => m.type === "reporter"), reaches }));
 }

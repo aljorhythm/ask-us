@@ -41,6 +41,8 @@ export type AppOptions = {
   signedIn: (request: Request) => Promise<Person | undefined>;
   /** The ids of ask-us's own makers: they are on support. */
   onSupport: string[];
+  /** The ids of others who help on support. They see only the threads they're tagged in. */
+  helpers?: string[];
   /** What someone who isn't signed in is told. */
   signInFirst?: () => Response;
   /** The addresses that signing in has of its own. */
@@ -56,7 +58,7 @@ export type AppOptions = {
 const notSignedIn = () => new Response("Sign in first.\n", { status: 401 });
 
 /** Its home page, its MCP server at /mcp, and support's API at /support for agents with a key. */
-export function ownApp({ makers, signedIn, onSupport, signInFirst = notSignedIn, route, commit = "unknown", mcp, open = false }: AppOptions): (request: Request) => Promise<Response> {
+export function ownApp({ makers, signedIn, onSupport, helpers = [], signInFirst = notSignedIn, route, commit = "unknown", mcp, open = false }: AppOptions): (request: Request) => Promise<Response> {
   const feedback = askUs(makers);
   return async (request) => {
     const url = new URL(request.url);
@@ -79,7 +81,8 @@ export function ownApp({ makers, signedIn, onSupport, signInFirst = notSignedIn,
       const server = new McpServer({ name: "ask-us", version: "1.0.0", icons });
       docsTool(server);
       feedbackTools(server, { feedback, reporter: person });
-      if (onSupport.includes(person.id)) supportTools(server, { as: makers.support({ name: person.name }) });
+      const reaches = onSupport.includes(person.id) ? "all" : helpers.includes(person.id) ? "tagged" : undefined;
+      if (reaches) supportTools(server, { as: makers.support({ name: person.name, reaches }) });
       return server;
     }).fetch(request);
   };

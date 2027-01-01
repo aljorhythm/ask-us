@@ -38,7 +38,7 @@ export async function devAskUs(db: PGlite, { at, check = noPromises }: DevOption
   const shows = [...support, { type: "reporter" as const }];
   const password = randomBytes(9).toString("base64url");
   const helper = await addKey(sql, { type: "agent support", name: "helper", shows });
-  await addHuman(sql, { name: "sam", password, shows });
+  await addHuman(sql, { name: "sam", password, shows, reaches: "all" });
   const makers = askUsOn(sql, { check });
   return {
     ...makers,

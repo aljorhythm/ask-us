@@ -6,10 +6,11 @@ An app that uses ask-us needs none of this: [it runs inside the app](adding-it.m
 | Environment | Address | Signs in with | Deployed by |
 | --- | --- | --- | --- |
 | `production` | https://web-production-577a64f3.up.railway.app | GitHub | every merge to `main` that changes what it serves, in CI |
-| `preview` | https://web-preview-ef3dac42.up.railway.app | made-up people, mina and sam, and a password | `ask-us-deploy preview`, by hand |
+| `preview` | https://web-preview-ef3dac42.up.railway.app | made-up people, mina, sam and kim, and a password | `ask-us-deploy preview`, by hand |
 
 - **Railway,** project `ask-us`: `web` and its own `Postgres` in each environment, all in [.railway/railway.ts](../.railway/railway.ts).
-- **Who may use production** is there too, by GitHub id: `ASK_US_MAKERS`, who answer, and `ASK_US_PEOPLE`, who else may sign in. `anyone` opens
+- **Who may use production** is there too, by GitHub id: `ASK_US_MAKERS`, who answer and see every thread, `ASK_US_HELPERS`, who
+  answer where they're tagged by name (left out while there are none), and `ASK_US_PEOPLE`, who else may sign in. `anyone` opens
   it to everyone. Whoever is taken off is out as soon as that's applied.
 - **Connecting an agent:** `claude mcp add --transport http ask-us <address>/mcp`. It opens the browser to sign in, and lasts 90 days.
 

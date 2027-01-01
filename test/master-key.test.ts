@@ -18,7 +18,7 @@ beforeAll(async () => {
   sql = await testDb();
   handle = handler(sql, { masterKey });
   app = `Bearer ${await addKey(sql, { type: "app", name: "app" })}`;
-  await addHuman(sql, { name: "sam", password: "correct horse", shows: [...support, { type: "reporter" }] });
+  await addHuman(sql, { name: "sam", password: "correct horse", shows: [...support, { type: "reporter" }], reaches: "all" });
   sam = `Basic ${btoa("sam:correct horse")}`;
 }, 60_000);
 

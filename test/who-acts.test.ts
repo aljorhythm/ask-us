@@ -21,7 +21,7 @@ beforeAll(async () => {
   mina = { authorization: `Bearer ${await addKey(sql, { type: "app", name: "app" })}`, "ask-us-reporter": "id=u2&name=Mina" };
   helper = { authorization: `Bearer ${await addKey(sql, { type: "agent support", name: "helper" })}` };
   trusted = { authorization: `Bearer ${await addKey(sql, { type: "agent support", name: "trusted", shows: toAll })}` };
-  await addHuman(sql, { name: "sam", password: "correct horse", shows: toAll });
+  await addHuman(sql, { name: "sam", password: "correct horse", shows: toAll, reaches: "all" });
   sam = { authorization: `Basic ${btoa("sam:correct horse")}` };
 }, 60_000);
 
@@ -282,9 +282,9 @@ test("a list shows what was said last, and not that nothing more is needed", asy
 
 test("support can ask who is on support, and a reporter can't", async () => {
   expect((await call(helper, "/support")).body).toEqual({ support: [
-    { name: "helper", type: "agent support", mayAnswer: false },
-    { name: "sam", type: "human support", mayAnswer: true },
-    { name: "trusted", type: "agent support", mayAnswer: true },
+    { name: "helper", type: "agent support", mayAnswer: false, reaches: "all" },
+    { name: "sam", type: "human support", mayAnswer: true, reaches: "all" },
+    { name: "trusted", type: "agent support", mayAnswer: true, reaches: "all" },
   ] });
   expect(refused(await call(mina, "/support"))).toEqual([403, "not_allowed"]);
 });

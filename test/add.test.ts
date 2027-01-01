@@ -28,8 +28,18 @@ describe("ask-us add", () => {
     expect(caller).toMatchObject({ type: "human support", shows: [...support, { type: "reporter" }] });
   });
 
+  test("--reaches says which threads they reach: an agent all, and a human those they're tagged in, unless told otherwise", async () => {
+    await add(sql, ["human", "lee"], typed("correct horse"));
+    await add(sql, ["human", "ann", "--reaches", "all"], typed("correct horse"));
+    const password = (name: string) => authorise(sql, `Basic ${Buffer.from(`${name}:correct horse`).toString("base64")}`);
+    expect([await password("lee"), await password("ann")]).toMatchObject([{ reaches: "tagged" }, { reaches: "all" }]);
+    expect(await authorise(sql, `Bearer ${await add(sql, ["agent", "first"], never)}`)).toMatchObject({ reaches: "all" });
+    expect(await authorise(sql, `Bearer ${await add(sql, ["agent", "second", "--reaches", "tagged"], never)}`)).toMatchObject({ reaches: "tagged" });
+  });
+
   test.each([
     [["agent", "helper"], /already/],
+    [["agent", "x", "--reaches", "some"], /all, or tagged/],
     [["agent"], /ask-us add/],
     [["robot", "x"], /ask-us add/],
     [["agent", "x", "--shows", "everyone"], /support,reporter/],

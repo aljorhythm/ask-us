@@ -18,7 +18,7 @@ beforeAll(async () => {
   const sql = await testDb();
   const key = await addKey(sql, { type: "app", name: "app" });
   helper = `Bearer ${await addKey(sql, { type: "agent support", name: "helper", shows: all })}`;
-  await addHuman(sql, { name: "Sam", password: "correct horse", shows: all });
+  await addHuman(sql, { name: "Sam", password: "correct horse", shows: all, reaches: "all" });
   ask = await serve(sql, 0, { check: (entry) => Promise.resolve(entry.text?.includes("Friday") ? { passed: false, why: "promises a day" } : { passed: true }) });
   const url = `http://localhost:${String(ask.port)}`;
   const init = (method: string, body?: string) => ({ method, ...(body === undefined ? {} : { body }) });
