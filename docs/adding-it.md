@@ -97,6 +97,8 @@ each time for the last two. Then ask your agent "is anything waiting for me?".
 DATABASE_URL=... npx ask-us add agent helper --shows support,reporter        # prints its key, once
 ```
 
+To do that over the API instead, give `createAskUs` a `masterKey`, and send it with `PUT /agents/helper`: [the master key](design.md#running-it).
+
 ## 4. Say which answers need a person
 
 Only for agents that answer by themselves. Without this, all of their answers wait for a person to approve them.

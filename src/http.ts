@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { readBody, tooLarge } from "./body.ts";
-import { authorise, type Caller } from "./callers.ts";
+import { authorise, giveKey, isMaster, takeKey, type Caller } from "./callers.ts";
 import type { Check } from "./check.ts";
 import { parseEntry } from "./entry.ts";
 import { Failure } from "./failure.ts";
@@ -13,8 +13,12 @@ import { addEntry, forget, listSupport, listThreads, readThread, startThread, ty
 const answer = (status: number, body: unknown) => Response.json(body, { status });
 const failed = (failure: Failure) => answer(failure.status, { error: { code: failure.code, message: failure.message } });
 
-/** `check` decides which answers from an agent need a human. Without it, they all do. */
-export type Options = { check?: Check };
+export type Options = {
+  /** Decides which answers from an agent need a human. Without it, they all do. */
+  check?: Check | undefined;
+  /** Whoever has it gives agents their keys and takes them away, and can do nothing else with it. Without it, nobody can over the API. */
+  masterKey?: string | undefined;
+};
 
 type Who = (request: Request) => Promise<Caller | undefined>;
 
@@ -23,6 +27,7 @@ export const theApp: Who = () => Promise.resolve({ id: "app", type: "app", name:
 
 /** The whole API: a web-standard Request in, a Response out. `who` is calling is by their credentials, unless told otherwise. */
 export function handler(sql: Sql, options: Options = {}, who: Who = (request) => authorise(sql, request.headers.get("authorization"))): (request: Request) => Promise<Response> {
+  if (options.masterKey !== undefined && !/^\S{32,}$/.test(options.masterKey)) throw new Error("The master key needs at least 32 characters and no spaces: openssl rand -hex 32 makes one.");
   return async (request) => {
     try {
       return await route(sql, request, options, who);
@@ -35,7 +40,7 @@ export function handler(sql: Sql, options: Options = {}, who: Who = (request) =>
   };
 }
 
-async function route(sql: Sql, request: Request, { check }: Options, who: Who): Promise<Response> {
+async function route(sql: Sql, request: Request, { check, masterKey }: Options, who: Who): Promise<Response> {
   const url = new URL(request.url);
   const at = `${request.method} ${url.pathname}`;
   if (at === "GET /health") {
@@ -45,6 +50,14 @@ async function route(sql: Sql, request: Request, { check }: Options, who: Who): 
 
   if (at === "GET /") return supportGuide();
   if (at === "GET /openapi.json") return answer(200, description);
+
+  const [, agent] = /^\/agents\/([^/]+)$/.exec(url.pathname) ?? [];
+  if (agent && (request.method === "PUT" || request.method === "DELETE")) {
+    if (masterKey === undefined || !isMaster(masterKey, request.headers.get("authorization"))) throw new Failure("unknown_caller", "Only the master key can do this.");
+    if (request.method === "PUT") return answer(200, { name: agent, key: await giveKey(sql, agent) });
+    await takeKey(sql, agent);
+    return new Response(null, { status: 204 });
+  }
 
   const caller = await who(request);
   if (!caller) throw new Failure("unknown_caller", "These credentials aren't known. Send a key, or a username and password.");

@@ -3,6 +3,7 @@ import { promisify } from "node:util";
 import { z } from "zod";
 import type { Match } from "./actor.ts";
 import { Matcher } from "./entry.ts";
+import { Failure } from "./failure.ts";
 import type { Query } from "./sql.ts";
 
 const Row = z.object({ id: z.string(), type: z.enum(["app", "agent support", "human support"]), name: z.string(), shows: z.array(Matcher), secret: z.string() });
@@ -13,15 +14,43 @@ export type Caller = Omit<z.infer<typeof Row>, "secret">;
 /** All of support, and so not the reporter: what support shows its entries to until told otherwise. */
 export const support: Match[] = [{ type: "agent support" }, { type: "human support" }];
 
+const newKey = () => `ask_us_${randomBytes(32).toString("base64url")}`;
+const taken = ["support", "reporter", "human", "me"];
+
 /** Adds the app or an agent, and gives back its key: once, since only a hash is kept. */
 export async function addKey(sql: Query, { type, name, shows = support }: { type: "app" | "agent support"; name: string; shows?: Match[] }): Promise<string> {
-  const key = `ask_us_${randomBytes(32).toString("base64url")}`;
+  const key = newKey();
   await add(sql, { type, name, shows, secret: hashKey(key) });
   return key;
 }
 
 export async function addHuman(sql: Query, { name, password, shows = support }: { name: string; password: string; shows?: Match[] }): Promise<void> {
   await add(sql, { type: "human support", name, shows, secret: await hashPassword(password) });
+}
+
+/** Gives an agent a key, for the master key: a new agent, or the same one again, whose key before stops working. It may answer, so it's checked. */
+export async function giveKey(sql: Query, name: string): Promise<string> {
+  if (!/^[\w-]{1,60}$/.test(name)) throw new Failure("invalid", "An agent's name is up to 60 letters, digits, - and _.");
+  if (taken.includes(name)) throw new Failure("invalid", `Nobody can be named ${name}: it means something else already.`);
+  const key = newKey();
+  const given = await sql.query(
+    "INSERT INTO ask_us.callers (id, type, name, shows, secret) VALUES ($1, 'agent support', $2, $3, $4) ON CONFLICT (name) DO UPDATE SET secret = excluded.secret WHERE callers.type = 'agent support' RETURNING id",
+    [randomUUID(), name, JSON.stringify([...support, { type: "reporter" }]), hashKey(key)],
+  );
+  if (given.length === 0) throw new Failure("invalid", `${name} is someone else here, and not an agent. Use another name.`);
+  return key;
+}
+
+/** The agent stays on support with no key, so what waits on it can still be found, and it's the same one if it's given a key again. */
+export async function takeKey(sql: Query, name: string): Promise<void> {
+  const changed = await sql.query("UPDATE ask_us.callers SET secret = '' WHERE type = 'agent support' AND name = $1 RETURNING id", [name]);
+  if (changed.length === 0) throw new Failure("not_found", "There is no such agent.");
+}
+
+/** Whether a request has the master key. Hashed first, so the two are as long as each other and comparing them says nothing. */
+export function isMaster(masterKey: string, header: string | null): boolean {
+  const [scheme, value = ""] = (header ?? "").split(" ");
+  return scheme === "Bearer" && timingSafeEqual(Buffer.from(hashKey(value)), Buffer.from(hashKey(masterKey)));
 }
 
 /** A human on support whose sign-in is the app's: added the first time, with no password that would let them in any other way. */
@@ -41,7 +70,7 @@ export async function humanOfTheApp(sql: Query, name: string): Promise<Caller> {
 }
 
 async function add(sql: Query, row: Omit<z.infer<typeof Row>, "id">): Promise<void> {
-  if (["support", "reporter", "human", "me"].includes(row.name)) throw new Error(`Nobody can be named ${row.name}: it means something else already.`);
+  if (taken.includes(row.name)) throw new Error(`Nobody can be named ${row.name}: it means something else already.`);
   const added = await sql.query("INSERT INTO ask_us.callers (id, type, name, shows, secret) VALUES ($1, $2, $3, $4, $5) ON CONFLICT (name) DO NOTHING RETURNING id", [randomUUID(), row.type, row.name, JSON.stringify(row.shows), row.secret]);
   if (added.length === 0) throw new Error(`There is already someone named ${row.name}.`);
 }

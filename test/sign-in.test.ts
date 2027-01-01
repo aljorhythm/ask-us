@@ -172,6 +172,9 @@ test("the hosted app signs people in with GitHub, or as made-up people on a prev
   expect(["1", "2", "3", ""].map(preview.letIn)).toEqual([true, true, false, false]);
   expect(settings({ ...env, ...real, ASK_US_PEOPLE: "anyone" }).letIn("3")).toBe(true);
 
+  expect(settings({ ...env, ...real }).masterKey).toBeUndefined();
+  expect(settings({ ...env, ...real, ASK_US_MASTER_KEY: "theirs" }).masterKey).toBe("theirs");
+
   expect(() => settings(env)).toThrow();
   expect(() => settings({ ...env, ...real, PREVIEW_PASSWORD: password })).toThrow("for a preview only");
   expect(() => settings({ ...env, PREVIEW_PASSWORD: "short" })).toThrow();

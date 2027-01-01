@@ -30,6 +30,7 @@ export default defineRailway((ctx) => {
             ASK_US_PEOPLE: "", // who else may sign in: more ids, or "anyone"
             GITHUB_CLIENT_ID: preserve(),
             GITHUB_CLIENT_SECRET: preserve(),
+            ASK_US_MASTER_KEY: preserve(), // optional: gives agents on support their keys
           }
         : {
             APP_URL: "https://web-preview-ef3dac42.up.railway.app",

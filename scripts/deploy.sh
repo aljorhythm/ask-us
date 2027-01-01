@@ -6,8 +6,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 environment="${1:-}"
+optional=""
 case "$environment" in
-  production) config=prd; secrets="GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET" ;;
+  production) config=prd; secrets="GITHUB_CLIENT_ID GITHUB_CLIENT_SECRET"; optional="ASK_US_MASTER_KEY" ;;
   preview) config=stg; secrets="PREVIEW_PASSWORD" ;;
   *) echo "usage: $0 production|preview" >&2; exit 2 ;;
 esac
@@ -18,6 +19,9 @@ fi
 commit="$(git rev-parse HEAD)"
 target=(--project 6f15a3b5-0172-40d8-8474-8d7817d24829 --environment "$environment" --service web)
 
+for name in $optional; do
+  [ -z "${!name:-}" ] || secrets="$secrets $name"
+done
 for name in $secrets; do
   [ -n "${!name:-}" ] || { echo "$name isn't in Doppler (ask-us, $config): see docs/deploy.md" >&2; exit 1; }
   printf %s "${!name}" | railway variable set "$name" --stdin --skip-deploys "${target[@]}" >/dev/null

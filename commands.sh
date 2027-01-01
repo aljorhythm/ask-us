@@ -33,6 +33,19 @@ ask-us-deploy()  ( "$ASK_US_ROOT/scripts/deploy.sh" "$@" ) # this commit to prev
 ask-us-infra()   ( cd "$ASK_US_ROOT" && railway config "${1:-plan}" --environment "${2:-preview}" ) # plan or apply .railway/railway.ts
 # Every Doppler call: always this project, whatever the machine's defaults are.
 ask-us-doppler() { node "$ASK_US_ROOT/scripts/doppler.mts" --app ask-us --configs stg,prd "$@"; }
+# A key for an agent on support in production, by the master key: a new agent, or a new key for the same one. It goes from ask-us into
+# Doppler, and is never shown or on a command line.
+ask-us-agent-key() (
+  set -o pipefail
+  name="${1:-}"
+  case "$name" in ""|*[!A-Za-z0-9_-]*) echo "usage: ask-us-agent-key <name>" >&2; exit 2 ;; esac
+  secret="ASK_US_AGENT_$(printf %s "$name" | tr 'a-z-' 'A-Z_')"
+  # Kept only once it's there: a request that fails never replaces a key that works.
+  key="$(ask-us-doppler prd run -- sh -c ': "${ASK_US_MASTER_KEY:?is not in Doppler: see docs/deploy.md}"
+      printf "Authorization: Bearer %s" "$ASK_US_MASTER_KEY" | curl -fsS --max-time 30 -X PUT -H @- "https://web-production-577a64f3.up.railway.app/support/agents/$1"' sh "$name" \
+    | sed -n 's/.*"key":"\([A-Za-z0-9_-]*\)".*/\1/p')" && [ -n "$key" ] || { echo "No key for $name: nothing was changed in Doppler." >&2; exit 1; }
+  printf %s "$key" | ask-us-doppler prd secrets set "$secret" >/dev/null && echo "$name has a new key: $secret, in Doppler (prd)"
+)
 ask-us-secrets-check() ( # which are set: names, never values
   missing=0
   for want in stg:PREVIEW_PASSWORD prd:GITHUB_CLIENT_ID prd:GITHUB_CLIENT_SECRET prd:RAILWAY_TOKEN; do
@@ -64,6 +77,7 @@ ask-us commands (source commands.sh to get them):
 
   deploy    ask-us-deploy preview   this commit to the preview (docs/deploy.md; production deploys from main)
             ask-us-infra plan|apply preview|production   what .railway/railway.ts would change, or do it
+            ask-us-agent-key <name> a production key for an agent on support, saved in Doppler (docs/deploy.md)
             ask-us-secrets-check    which secrets are set, by name       ask-us-doppler stg|prd <args>   Doppler, for this project
 
   skills    ask-us-skills           list                   ask-us-skills-install   restore from skills-lock.json

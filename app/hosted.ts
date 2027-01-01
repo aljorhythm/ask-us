@@ -7,10 +7,10 @@ import { ownApp } from "./app.ts";
 import { settings } from "./settings.ts";
 import { signIn } from "./sign-in.ts";
 
-const { database, at, port, commit, onSupport, letIn, provider } = settings(process.env);
+const { database, at, port, commit, onSupport, letIn, masterKey, provider } = settings(process.env);
 const sql = poolSql(new pg.Pool({ connectionString: database }));
 await migrate(sql);
-const makers = askUsOn(sql);
+const makers = askUsOn(sql, { masterKey });
 const { close } = await listen(ownApp({ makers, onSupport, commit, ...(await signIn({ sql, at, provider, letIn })) }), port);
 console.log(`ask-us's own app, at ${at}, commit ${commit}`);
 for (const signal of ["SIGTERM", "SIGINT"]) process.once(signal, () => void close().then(makers.close));
