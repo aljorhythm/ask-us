@@ -31,14 +31,14 @@ beforeAll(async () => {
 
 const Said = z.object({ content: z.tuple([z.object({ text: z.string() })]), isError: z.boolean().optional() });
 /** Told to the agent in either way: as a result that is an error, or as an error. */
-const refusal = async (client: Client, name: string, args: Record<string, unknown>) => {
-  try {
-    const { content: [{ text }], isError } = Said.parse(await client.callTool({ name, arguments: args }));
-    return isError ? text : `NOT REFUSED: ${text}`;
-  } catch (error) {
-    return error instanceof Error ? error.message : "";
-  }
-};
+const refusal = (client: Client, name: string, args: Record<string, unknown>) =>
+  client.callTool({ name, arguments: args }).then(
+    (said) => {
+      const { content: [{ text }], isError } = Said.parse(said);
+      return isError ? text : `NOT REFUSED: ${text}`;
+    },
+    (error: unknown) => (error instanceof Error ? error.message : ""),
+  );
 const id = "3f0c2a52-6f0e-4b7e-9f0a-2d1c5b8a7e11";
 
 test.each([
