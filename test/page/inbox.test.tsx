@@ -85,7 +85,7 @@ test("in a thread: what only support sees, and what wasn't sent, and why", async
   const [, second, third] = await screen.findAllByRole("listitem");
   if (!second || !third) throw new Error("the log is short");
   expect(within(second).getByText("Only support sees this")).toBeDefined();
-  expect(within(third).getByText("Not sent yet. A human has to approve it, because it names a day")).toBeDefined();
+  expect(within(third).getByText("Not sent yet. A human has to approve it. Why: it names a day")).toBeDefined();
   expect(screen.getAllByText("2 hours ago")).toHaveLength(3);
 });
 
