@@ -68,9 +68,10 @@ reported in private.
   in its own repository. The owner, on 2027-01-01: "we have to prioritise npm publish".
 - **After that, a workflow publishes,** with npm's [trusted publishing](https://docs.npmjs.com/trusted-publishers): no token to keep or leak. It needs npm
   11.5.1 and `repository.url` in `package.json` to match the repository exactly. Then the package is set to refuse tokens.
-  It's allowed in on the day of the second release: npm drops a permission that publishes nothing within two days.
+  It's allowed in on the day of the second release: npm drops a permission that publishes nothing within two days. It publishes at once,
+  and doesn't wait for a second yes on npm: the tag is the yes.
 - **Provenance comes with it,** the proof of which commit a package was built from, but only from a public repository. So the repository goes public first.
-- **A release is a version tag,** which the owner asks for. Merging alone doesn't publish: whoever installed it has to read what changed.
+- **A release is a version tag,** which the owner asks for ([how](../development.md#releasing)). Merging alone doesn't publish: whoever installed it has to read what changed.
 
 ## Telling people
 

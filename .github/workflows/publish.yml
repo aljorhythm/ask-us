@@ -1,0 +1,72 @@
+name: Publish
+
+# A version tag goes to npm, and nothing else does. development.md says how to release.
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+jobs:
+  # What other people's packages run here, in the checks and the build, has no right to publish.
+  pack:
+    name: Check and pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Is it on main?
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_REF_NAME isn't on main."; exit 1; }
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false # a cache that another run filled doesn't go into what people install
+      - run: npm ci
+      - name: Do the tag, the package and the notes say the same?
+        run: |
+          mkdir release
+          node scripts/release.mts "$GITHUB_REF_NAME" > release/notes.md
+      - run: npm run check
+      - run: npm pack --pack-destination release
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+
+  # It installs nothing, and runs only npm and gh. Run again, it does only what's left.
+  publish:
+    name: Publish to npm
+    needs: pack
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write # the GitHub release
+      id-token: write # npm knows this workflow by it, so there is no token to keep
+    env:
+      VERSION: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+      - name: To npm
+        run: |
+          if [ "$(npm view "ask-us@${VERSION#v}" version 2>/dev/null)" = "${VERSION#v}" ]; then echo "It's on npm already."; exit 0; fi
+          npm publish "./ask-us-${VERSION#v}.tgz"
+      - name: Its release on GitHub, with what changed
+        run: gh release view "$VERSION" >/dev/null 2>&1 || gh release create "$VERSION" --verify-tag --title "$VERSION" --notes-file notes.md
