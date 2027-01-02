@@ -107,7 +107,7 @@ export function ownApp({ makers, signedIn, onSupport, helpers = [], signInFirst 
       docsTool(server);
       feedbackTools(server, { feedback, reporter: person });
       const as = asSupport(person);
-      if (as) supportTools(server, { as, page: page && browser && new URL("/app", mcp ?? url).href });
+      if (as) supportTools(server, { as, page: page && browser && (() => new URL("/app", mcp ?? url).href) });
       return server;
     }).fetch(request);
   };
