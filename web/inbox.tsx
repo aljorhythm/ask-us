@@ -98,7 +98,7 @@ function Said({ entry: { at, actor, view, text, refs, data, to, approval, approv
   const note = !theirs && !approval && !view.some((v) => v.type === "reporter");
   const marks = [
     ...(note ? ["Only support sees this"] : []),
-    ...(waits ? [`Not sent yet. A human has to approve it${approval?.why ? `, because ${approval.why}` : ""}`] : approval ? [approval.by === undefined ? "Never sent: a human wrote after it instead" : `Approved by ${approval.by}`] : []),
+    ...(waits ? [`Not sent yet. A human has to approve it${approval?.why ? `. Why: ${approval.why}` : ""}`] : approval ? [approval.by === undefined ? "Never sent: a human wrote after it instead" : `Approved by ${approval.by}`] : []),
     ...(to?.length && !theirs ? [`Asked ${to.join(" and ")} to act`] : []),
   ];
   return (
