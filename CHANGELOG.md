@@ -7,6 +7,7 @@ For whoever has `ask-us` installed, the newest first. Before `1.0.0` a version m
 - **A page for support, `ask-us/page`:** what waits for you, each thread, answering and approving, in a browser. Your app serves it at an address you
   choose, behind your own sign-in: [adding it](docs/adding-it.md#3-answer-from-your-own-agent). Without it nothing changes.
 - **`supportTools` takes `page`,** that page's address, and then `support_inbox` gives each thread's.
+- **`support_inbox` says which of the two a thread needs:** an answer, or your approval of an agent's.
 
 ## 0.1.1
 

@@ -191,11 +191,12 @@ function To({ place, here = false, children }: { place: Exclude<Place, { view: "
 }
 
 function State({ waitingOn, needsApproval, reporter }: { waitingOn: string[]; needsApproval: Entry[]; reporter: Entry["actor"] }) {
-  const others = waitingOn.filter((who) => who !== "human") // that one is only ever to approve something
+  const others = waitingOn.filter((who) => who !== "human" && who !== "support") // said by what they have to do: approve something, and answer
     .map((who) => (who === "reporter" ? called(reporter) : who));
   return (
     <>
       {needsApproval.length > 0 && <span className="now">Needs your approval</span>}
+      {waitingOn.includes("support") && <span className="now">Needs an answer</span>}
       {(others.length > 0 || waitingOn.length === 0) && <span>{others.length > 0 ? `Waiting for ${others.join(" and ")}` : "Nothing left to do"}</span>}
     </>
   );

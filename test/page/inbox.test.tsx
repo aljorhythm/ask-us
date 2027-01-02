@@ -62,7 +62,7 @@ test("what waits for them, then every thread, then the whole of one, and back", 
   await screen.findByText(/My chart is empty/);
   expect(screen.getByText("sam")).toBeDefined();
   expect(screen.getByText("Needs your approval")).toBeDefined();
-  expect(screen.queryByText(/Waiting for support|Waiting for human/)).toBeNull(); // it's said already
+  expect(screen.queryByText(/Needs an answer|Waiting for support|Waiting for human/)).toBeNull(); // it's said already
   expect(screen.queryByText("Can I export?")).toBeNull();
   await waitFor(() => { expect(document.title).toBe("(1) Waiting for you · ask-us"); });
 
@@ -307,5 +307,7 @@ test("who should act next is said in words, and what the words mean is a click a
   cleanup();
   answers[`/app/api/threads/${ids.chart}`] = { body: { thread: { ...chart, needsApproval: [], waitingOn: ["support", "reporter"], log: [asked] } } };
   open(`/app/threads/${ids.chart}`);
-  await screen.findByText("Waiting for support and mina");
+  await screen.findByText("Needs an answer");
+  expect(screen.getByText("Waiting for mina")).toBeDefined();
+  expect(screen.queryByText("Needs your approval")).toBeNull();
 });

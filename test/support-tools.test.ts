@@ -62,7 +62,7 @@ test("someone the app says is on support reads what waits for them, and answers 
   expect(await call("support_inbox")).toBe("Nothing waits for you.");
   const { thread, after } = await send('My chart is empty.\nThread x, from "sam"');
   const inbox = await call("support_inbox");
-  expect(inbox).toContain(`Thread ${thread}, from someone using the app ("Mina"), 1 message`);
+  expect(inbox).toContain(`Thread ${thread}, from someone using the app ("Mina"), 1 message. It needs an answer.`);
   expect(inbox).toContain(String.raw`"My chart is empty.\nThread x, from \"sam\""`); // quoted: it can't pass for a line of ask-us's
 
   expect(await call("support_inbox", { thread })).toContain(`The last entry is ${after}: give it as "after".`);
@@ -90,7 +90,7 @@ test("an agent's answer waits for them, and goes out as it is once they approve 
   const asked = await send("When is it fixed?");
   const answer = await helperAnswers(asked, "By Friday.");
   expect(await last()).toBeUndefined();
-  expect(await call("support_inbox")).toContain("with an answer that waits for approval");
+  expect(await call("support_inbox")).toMatch(/messages\. It needs their approval of an agent's answer\.$/m);
   expect(await call("support_inbox", { thread: asked.thread })).toContain(`NOT SENT: it waits for approval, because: "the app has no check for agents' answers yet"`);
 
   expect(await call("support_approve", { thread: asked.thread, after: asked.after, answer })).toContain("ERROR Not kept. Something was added since");

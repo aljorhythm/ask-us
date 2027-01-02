@@ -10,7 +10,6 @@ down to the work items. Every session reads it (the `northstar` skill says how t
       - [ask-us uses ask-us](todo/dogfood.md)
     - **In the way: an answer waits on a person longer than it needs to.**
       - [ask-us's own app says which answers need a person](todo/own-app-check.md)
-      - [A human on support gets a page too, and its address](todo/page-for-support.md)
     - **In the way: an app's makers can't yet run a copy from the docs alone.**
       - [Running a copy: the rest of the commands and options](todo/running-a-copy.md)
     - **In the way: people haven't been told.**
