@@ -26,7 +26,8 @@ A, for that page only. The home page and signing in stay HTML with no script.
 
 ## Consequences
 
-- **Nothing changes for whoever installs ask-us.** React and Vite are for development only, and the package has neither the page nor them.
-- **[ADR 1](0001-typescript-on-node-with-no-build.md) still holds for everything else.** Only `web/` is built, into `web/dist`, when the app is run or its image is made.
+- **Whoever installs ask-us installs no React.** React and Vite are for development only. Since 2027-01-02 the package has the page as it's built, for
+  an app to serve at an address of its own ([adding it](../adding-it.md#3-answer-from-your-own-agent)), and not them.
+- **[ADR 1](0001-typescript-on-node-with-no-build.md) still holds for everything else.** Only `web/` is built, into `dist/page`, when the app is run, its image is made, or the package is.
 - **The page may run our own script and no other,** and what people wrote is only ever text to it.
 - **It uses ask-us's own API,** so it can do nothing that support can't do already, and parses what it's sent with the same schemas as support's tools.

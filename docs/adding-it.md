@@ -97,6 +97,23 @@ threads where they were tagged by name. They can be tagged once they've used one
 It adds `support_inbox`, `support_note`, `support_answer` and `support_approve`. What your agent sends there, it sends as you, so let it ask you
 each time for the last two. Then ask your agent "is anything waiting for me?".
 
+**A page for you, too,** if you'd rather read and answer in a browser: what waits for you, each thread, answering, and approving what an agent wrote.
+Make it once, and give it every request at the address you choose and below it, behind your own sign-in:
+
+```ts
+import { supportPage } from "ask-us/page";
+
+const page = supportPage({ at: "/support", app: "Your app" });                        // also: icon and signOut, paths of yours
+
+// GET and POST, at /support and /support/*
+if (user.id !== ownerId) return new Response("Not found", { status: 404 });
+return page(request, { name: "Sam", as: makers.support({ id: user.id, name: "Sam", reaches: "all" }) });
+```
+
+- **Who gets in is yours to decide:** it lets in whoever you call it for. Use the same `id` and `name` as for the tools, so that they're one person.
+- **Nothing more to install or build.** Its files come with the package and are served from the same address. Sign in whoever isn't, in your own way.
+- **Another site can't write through it:** it takes only what it sent itself.
+
 **An agent that answers by itself** gets a key of its own, and uses the API: serve `makers.handle(request)` at an address, and
 `GET /` there tells it everything.
 

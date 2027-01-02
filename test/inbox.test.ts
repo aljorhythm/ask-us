@@ -5,9 +5,9 @@ import { z } from "zod";
 import { ownApp } from "../app/app.ts";
 import { signIn } from "../app/sign-in.ts";
 import { standIn } from "../app/stand-in.ts";
-import { built } from "../app/web.ts";
 import { add } from "../src/add.ts";
 import { askUs } from "../src/client.ts";
+import { pageOf } from "../src/page-files.ts";
 import { askUsOn } from "../src/server.ts";
 import type { Sql } from "../src/sql.ts";
 import { Whole } from "../src/support-reads.ts";
@@ -22,7 +22,7 @@ let makers: ReturnType<typeof askUsOn>;
 let app: ReturnType<typeof ownApp>;
 let mina: ReturnType<ReturnType<typeof askUs>["for"]>;
 const thread = { chart: "", export: "" };
-const web = { page: "<p>the page</p>", files: new Map([["/app/assets/page.js", { type: "text/javascript", body: new TextEncoder().encode("run()") }]]) };
+const page = pageOf({ html: "<p>the page</p>", assets: new Map([["page.js", { type: "text/javascript", body: new TextEncoder().encode("run()") }]]) }, { at: "/app", app: "ask-us", icon: "/favicon.svg", signOut: "/sign-out" });
 
 const post = (path: string, fields: Record<string, string>, headers: Record<string, string> = {}) =>
   new Request(`${at}${path}`, { method: "POST", headers: { origin: at, ...headers }, body: new URLSearchParams(fields) });
@@ -63,7 +63,7 @@ async function write(as: { id: string; name: string; reaches: "all" }, path: str
 beforeAll(async () => {
   sql = await emptyDb();
   makers = askUsOn(sql);
-  app = ownApp({ makers, onSupport: ["sam", "another sam"], helpers: ["kim"], web, ...(await signIn({ sql, at, provider: standIn({ at, password, people }), letIn: (id) => list.includes(id) })) });
+  app = ownApp({ makers, onSupport: ["sam", "another sam"], helpers: ["kim"], page, ...(await signIn({ sql, at, provider: standIn({ at, password, people }), letIn: (id) => list.includes(id) })) });
   mina = askUs(makers).for({ id: "mina", name: "mina" });
   const send = async (text: string) => {
     const sent = await mina.send({ id: randomUUID(), text });
@@ -95,8 +95,8 @@ test("a maker signs in, and sees what waits for them, every thread, and the whol
   expect(signedIn.headers.get("set-cookie")).toMatch(/^__Host-.+; Path=\/; Secure; HttpOnly; SameSite=Lax; Max-Age=\d+$/);
   const cookie = cookieOf(signedIn);
 
-  for (const path of ["/app", "/app?show=all", `/app/threads/${thread.chart}`]) expect(await open(path, cookie)).toMatchObject({ status: 200, text: web.page });
-  expect(JSON.parse((await open("/app/api/me", cookie)).text)).toEqual({ name: "sam", signOut: true });
+  for (const path of ["/app", "/app?show=all", `/app/threads/${thread.chart}`]) expect(await open(path, cookie)).toMatchObject({ status: 200, text: "<p>the page</p>" });
+  expect(JSON.parse((await open("/app/api/me", cookie)).text)).toEqual({ name: "sam", app: "ask-us", icon: "/favicon.svg", signOut: "/sign-out" });
   const waiting = await open("/app/api/threads?waitingOn=me", cookie);
   expect(waiting.status).toBe(200);
   expect(waiting.text).toContain(thread.chart);
@@ -107,10 +107,11 @@ test("a maker signs in, and sees what waits for them, every thread, and the whol
   expect(one.headers.get("cache-control")).toBe("no-store");
 });
 
-test("the page runs our script and no other, and its files are there for everyone", async () => {
-  const { headers } = await open("/app", cookieOf(await signInAs("sam")));
+test("the page runs our script and no other, and its files come with it", async () => {
+  const cookie = cookieOf(await signInAs("sam"));
+  const { headers } = await open("/app", cookie);
   expect(headers.get("content-security-policy")).toMatch(/^default-src 'none'; script-src 'self'; style-src 'self'; .*connect-src 'self'; .*frame-ancestors 'none'/);
-  const { status, text, headers: its } = await open("/app/assets/page.js");
+  const { status, text, headers: its } = await open("/app/assets/page.js", cookie);
   expect([status, text, its.get("content-type")]).toEqual([200, "run()", "text/javascript"]);
 });
 
@@ -223,9 +224,6 @@ test("a thread that isn't there, or isn't an id, is refused, and so is whoever a
   expect(text).toContain("Someone else on support is called sam here");
 });
 
-test("a page that wasn't built stops the app when it starts", async () => {
-  await expect(built(new URL("./nowhere/", import.meta.url))).rejects.toThrow("npm run build:web");
-});
 
 test("the home page leads there", async () => {
   expect((await open("/")).text).toContain('href="/app"');

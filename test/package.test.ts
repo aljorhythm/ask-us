@@ -15,6 +15,7 @@ const uses = `import { askUs } from "ask-us";
 import { askUsMcp, feedbackTools, supportTools } from "ask-us/mcp";
 import { devAskUs } from "ask-us/dev";
 import { askUsProxy } from "ask-us/proxy";
+import { supportPage } from "ask-us/page";
 import { createAskUs } from "ask-us/server";
 
 const copy = { url: "http://localhost:1", key: "k", reporter: () => ({ id: "u2" }) };
@@ -31,6 +32,11 @@ export const asTheGuideSays = () => createAskUs({
   database: process.env.DATABASE_URL,
   check: async (answer, thread) => (/\\d/.test(answer.text ?? "") ? { passed: false, why: "has a number in it" } : { passed: true }),
 });
+const page = supportPage({ at: "/support", app: "Charts" });
+const sam = { name: "Sam", as: createAskUs({ database: "postgres://localhost/none" }).support({ id: "1", name: "Sam" }) };
+const html = await (await page(new Request("http://localhost/support"), sam)).text();
+const script = /src="([^"]+)"/.exec(html)?.[1] ?? "";
+console.log((await page(new Request(new URL(script, "http://localhost")), sam)).status);
 console.log(added.join(), sent.ok, typeof askUsMcp(copy), typeof askUsProxy(copy), typeof devAskUs, typeof askUs(createAskUs({ database: "postgres://localhost/none" })).for);
 `;
 
@@ -51,7 +57,7 @@ beforeAll(() => {
 afterAll(() => { rmSync(app, { recursive: true }); });
 
 test("its names can be imported, and what they give works", () => {
-  expect(run("node", "app.ts")).toBe("tell_the_makers,any_news,support_inbox,support_note,support_answer,support_approve false function function function function\n");
+  expect(run("node", "app.ts")).toBe("200\ntell_the_makers,any_news,support_inbox,support_note,support_answer,support_approve false function function function function\n");
 });
 
 const typecheck = (file: string, ...more: string[]) =>
@@ -63,7 +69,7 @@ test("it brings its types", () => {
 
 test("its types need nothing it doesn't bring, for an app that checks its libraries' too", () => {
   // Without ask-us/dev: PGlite's own types don't pass.
-  writeFileSync(join(app, "strict.ts"), ["", "/mcp", "/proxy", "/server"].map((path, n) => `export * as part${String(n)} from "ask-us${path}";\n`).join(""));
+  writeFileSync(join(app, "strict.ts"), ["", "/mcp", "/page", "/proxy", "/server"].map((path, n) => `export * as part${String(n)} from "ask-us${path}";\n`).join(""));
   expect(typecheck("strict.ts")).toBe("");
 }, 60_000);
 
