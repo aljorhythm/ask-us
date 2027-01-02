@@ -53,7 +53,7 @@ test("its makers' agents are given the address of its page, by the address peopl
     await client.connect(new StreamableHTTPClientTransport(new URL("http://inside:3000/mcp"), { fetch: (url, init) => app(new Request(url, init)) }));
     return JSON.stringify(await client.callTool({ name: "support_inbox", arguments: {} }));
   };
-  expect(await inbox({ page, browser: { signedIn } })).toContain("https://ask-us.example/app?show=all");
+  expect(await inbox({ page, browser: { signedIn } })).toContain("in a browser: https://ask-us.example/app");
   expect(await inbox({})).not.toContain("/app");
   await makers.close();
 }, 60_000);

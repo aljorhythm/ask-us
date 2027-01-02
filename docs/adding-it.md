@@ -111,7 +111,8 @@ return page(request, { name: "Sam", as: makers.support({ id: user.id, name: "Sam
 ```
 
 - **Who gets in is yours to decide:** it lets in whoever you call it for. Use the same `id` and `name` as for the tools, so that they're one person.
-- **Your agent can hand you the address** of each thread there: give `supportTools` the page's too, `page: "https://your-app.example/support"`.
+- **Your agent can tell you where it is:** give `supportTools` a function that says so, `page: () => "https://your-app.example/support"`, since only
+  your app knows its own hostname. Then each answer of `support_inbox` ends with that address.
 - **Nothing more to install or build.** Its files come with the package and are served from the same address. Sign in whoever isn't, in your own way.
 - **Another site can't write through it:** it takes only what it sent itself.
 

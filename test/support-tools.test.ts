@@ -28,7 +28,7 @@ beforeEach(async () => {
 /** They need an id, which most tests say nothing about. */
 const writes = ["tell_the_makers", "support_note", "support_answer", "support_approve"];
 const Said = z.object({ content: z.tuple([z.object({ text: z.string() })]), isError: z.boolean().optional() });
-async function connect(as: Parameters<typeof supportTools>[1]["as"], page?: string) {
+async function connect(as: Parameters<typeof supportTools>[1]["as"], page?: () => string) {
   const server = new McpServer({ name: "app", version: "1" });
   supportTools(server, { as, page });
   const client = new Client({ name: "agent", version: "1" });
@@ -71,18 +71,22 @@ test("someone the app says is on support reads what waits for them, and answers 
   expect(await call("support_inbox")).toBe("Nothing waits for you.");
 });
 
-test("where the app has a page for support, the tools give its address, and each thread's", async () => {
+test("where the app has a page for support, the inbox ends with the address the app gives, once, and so does a thread", async () => {
   const as = makers.support({ id: "1", name: "Sam", reaches: "all" });
-  const { call } = await connect(as, "https://charts.example/support");
-  expect(await call("support_inbox")).toBe("Nothing waits for you.\nEvery thread is at https://charts.example/support?show=all");
+  let host = "charts.example";
+  const { call } = await connect(as, () => `https://${host}/support`);
+  expect(await call("support_inbox")).toBe("Nothing waits for you.\n\nYou can also read, answer and approve in a browser: https://charts.example/support");
   const { thread } = await send("My chart is empty.");
-  const open = `To read, answer or approve it in a browser: https://charts.example/support/threads/${thread}`;
-  expect(await call("support_inbox")).toContain(open);
-  expect(await call("support_inbox", { thread })).toContain(open);
+  await send("And my table.");
+  host = "eu.charts.example"; // the app is asked each time
+  for (const input of [{}, { thread }]) {
+    const answer = await call("support_inbox", input);
+    expect(answer).toMatch(/in a browser: https:\/\/eu\.charts\.example\/support$/);
+    expect(answer.match(/https:/g)).toHaveLength(1);
+  }
 
-  const without = await sam();
-  for (const input of [{}, { thread }]) expect(await without.call("support_inbox", input)).not.toMatch(/browser|https?:/);
-  for (const page of ["/support", "https://charts.example/support/", "javascript:alert(1)", "https://charts.example/support?a=b"]) await expect(connect(as, page), page).rejects.toThrow("page: it has to be");
+  expect(await (await sam()).call("support_inbox")).not.toMatch(/browser|https?:/);
+  for (const page of ["/support", "javascript:alert(1)", ""]) expect(await (await connect(as, () => page)).call("support_inbox"), page).toMatch(/^ERROR .*page: it has to be/);
 });
 
 test("an agent's answer waits for them, and goes out as it is once they approve it", async () => {
