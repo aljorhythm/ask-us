@@ -111,7 +111,7 @@ export function askUsMcp({ reporter, name = "Tell the makers", ...copy }: McpOpt
 
 const mostRead = 10; // threads with news that are read in full
 
-const kinds = { reporter: "", "agent support": " (an agent)", "human support": " (a person)" };
+const kinds = { reporter: "", "agent support": " (an agent)", "human support": " (a human)" };
 
 const written = ({ at, actor, text }: Entry, most?: number) =>
   `  ${minute(at)}  ${actor.type === "reporter" ? "They said" : `${actor.name ?? "Support"}${kinds[actor.type]}`}: ${text === undefined ? "(no text)" : quoted(text, most)}`;

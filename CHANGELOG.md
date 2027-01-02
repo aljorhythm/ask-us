@@ -13,5 +13,5 @@ one, it's kept once.
 
 ## 0.1.0
 
-The first one, on 2027-01-01. People using your app tell you what's missing through their own agent, your support answers, a person approves what
+The first one, on 2027-01-01. People using your app tell you what's missing through their own agent, your support answers, a human approves what
 needs it, and the answer comes back.

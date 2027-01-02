@@ -25,6 +25,7 @@ function Page() {
       </nav>
       {place.view === "nothing" ? <Sorry error={new Refused(404, "There is nothing at this address.")} />
         : place.view === "thread" ? <Thread key={place.id} id={place.id} /> : <Threads show={place.view} />}
+      <footer><a href="https://github.com/aljorhythm/ask-us/blob/main/docs/words.md" target="_blank" rel="noreferrer">What these words mean</a></footer>
     </main>
   );
 }
@@ -56,7 +57,7 @@ function Row({ thread: { id, reporter, waitingOn, needsApproval, messages, first
       <p className="top"><strong>{called(reporter)}</strong><When at={last.at} /></p>
       <p className="first">{short(first)}</p>
       {messages > 1 && <p className="last">{called(last.actor)}: {short(last)}</p>}
-      <p className="marks"><State waitingOn={waitingOn} needsApproval={needsApproval} /><span>{messages} {messages === 1 ? "message" : "messages"}</span></p>
+      <p className="marks"><State waitingOn={waitingOn} needsApproval={needsApproval} reporter={reporter} /><span>{messages} {messages === 1 ? "message" : "messages"}</span></p>
     </To>
   );
 }
@@ -79,7 +80,7 @@ function Log({ thread: { id, reporter, waitingOn, needsApproval, taken, log } }:
   return (
     <>
       <h1>From {called(reporter)}</h1>
-      <p className="marks"><State waitingOn={waitingOn} needsApproval={needsApproval} />{taken && <span>{taken.by} is working on it</span>}</p>
+      <p className="marks"><State waitingOn={waitingOn} needsApproval={needsApproval} reporter={reporter} />{taken && <span>{taken.by} is working on it</span>}</p>
       <ol className="log">{log.map((entry) => {
         const waits = needsApproval.some((e) => e.id === entry.id);
         return <Said key={entry.id} entry={entry} waits={waits}>{waits && last !== undefined && <Approve thread={id} answer={entry.id} after={last} to={called(reporter)} />}</Said>;
@@ -94,9 +95,9 @@ function Said({ entry: { at, actor, view, text, refs, data, to, approval, approv
   const theirs = actor.type === "reporter";
   const note = !theirs && !approval && !view.some((v) => v.type === "reporter");
   const marks = [
-    ...(note ? ["Support only"] : []),
-    ...(waits ? [`Not sent. It waits for approval${approval?.why ? `: ${approval.why}` : ""}`] : approval ? [approval.by === undefined ? "Never sent: a person wrote after it instead" : `Approved by ${approval.by}`] : []),
-    ...(to?.length && !theirs ? [`For ${to.join(", ")}`] : []),
+    ...(note ? ["Only support sees this"] : []),
+    ...(waits ? [`Not sent yet. A human has to approve it${approval?.why ? `, because ${approval.why}` : ""}`] : approval ? [approval.by === undefined ? "Never sent: a human wrote after it instead" : `Approved by ${approval.by}`] : []),
+    ...(to?.length && !theirs ? [`Asked ${to.join(" and ")} to act`] : []),
   ];
   return (
     <li className={theirs ? "them" : note ? "note" : waits ? "held" : "us"}>
@@ -187,12 +188,13 @@ function To({ place, here = false, children }: { place: Exclude<Place, { view: "
   return <a href={addressOf(place)} onClick={go} aria-current={here ? "page" : undefined}>{children}</a>;
 }
 
-function State({ waitingOn, needsApproval }: { waitingOn: string[]; needsApproval: Entry[] }) {
-  const others = waitingOn.filter((who) => who !== "human"); // that one is only ever to approve something
+function State({ waitingOn, needsApproval, reporter }: { waitingOn: string[]; needsApproval: Entry[]; reporter: Entry["actor"] }) {
+  const others = waitingOn.filter((who) => who !== "human") // that one is only ever to approve something
+    .map((who) => (who === "reporter" ? called(reporter) : who));
   return (
     <>
       {needsApproval.length > 0 && <span className="now">Needs your approval</span>}
-      {(others.length > 0 || waitingOn.length === 0) && <span>Waits on {others.join(", ") || "nobody"}</span>}
+      {(others.length > 0 || waitingOn.length === 0) && <span>{others.length > 0 ? `Waiting for ${others.join(" and ")}` : "Nothing left to do"}</span>}
     </>
   );
 }

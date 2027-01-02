@@ -21,6 +21,7 @@ test("ask-us's own app: its docs, telling its makers, and support's tools for it
   expect((await sam.listTools()).tools.map((t) => t.name)).toContain("support_approve");
 
   expect(JSON.stringify(await mina.callTool({ name: "read_docs", arguments: { page: "adding_it" } }))).toContain("createAskUs");
+  expect(JSON.stringify(await mina.callTool({ name: "read_docs", arguments: { page: "words" } }))).toContain("It's a role");
   const read = async (args: Record<string, unknown>) => JSON.stringify(await mina.callTool({ name: "read_docs", arguments: args }));
   const design = await read({ page: "design" });
   expect(design).toContain("- Approval");

@@ -109,15 +109,15 @@ To do that over the API instead, give `createAskUs` a `masterKey`, and send it w
 **Don't add a human with a password there** (`ask-us add human`) if that address can be reached from outside: wrong passwords aren't slowed down yet.
 Your own people have the tools above, which use none.
 
-## 4. Say which answers need a person
+## 4. Say which answers need a human
 
-Only for agents that answer by themselves. Without this, all of their answers wait for a person to approve them.
+Only for agents that answer by themselves. Without this, all of their answers wait for a human on support to approve them.
 
 ```mermaid
 flowchart LR
   answer["An agent's answer"] --> check{"Your check"}
   check -->|passed| sent["They get it"]
-  check -->|"not passed, or no check"| person["A person approves it"]
+  check -->|"not passed, or no check"| person["A human approves it"]
   person --> sent
 ```
 

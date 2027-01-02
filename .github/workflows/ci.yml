@@ -94,7 +94,7 @@ jobs:
           HEALTH: https://web-production-577a64f3.up.railway.app/health
         run: |
           node scripts/change-scope.mts --since-live "$HEALTH" | tee "$RUNNER_TEMP/scope"
-          if grep -qx 'deploy=true' "$RUNNER_TEMP/scope" || grep -qxE 'README\.md|product\.md|docs/(adding-it|design)\.md' "$RUNNER_TEMP/scope"; then
+          if grep -qx 'deploy=true' "$RUNNER_TEMP/scope" || grep -qxE 'README\.md|product\.md|docs/(adding-it|design|words)\.md' "$RUNNER_TEMP/scope"; then
             echo "yes=true" >> "$GITHUB_OUTPUT"
           fi
 

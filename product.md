@@ -3,10 +3,10 @@
 When an app can't do what someone needs, their agent has somewhere to take it, and can bring back an answer.
 
 The person's agent says what was needed, in the person's words. On the app's side, support looks into it and answers:
-an agent, a person, or both together. An agent can answer by itself, and the app decides which answers a person must
+an agent, a human, or both together. An agent can answer by itself, and the app decides which answers a human must
 approve first. Nobody using the app opens anything new.
 
-How it works is in [the design](docs/design.md).
+How it works is in [the design](docs/design.md), and what each word means in [the words](docs/words.md).
 
 ## The moment it's for
 
@@ -17,12 +17,12 @@ It's the same when something is broken, or when a number makes no sense and the 
 you'd have to stop what you're doing, find a support page, perhaps make another account, and explain it all from the
 start. So most people don't, and the people who make the app never find out.
 
-## An agent answers, a person approves
+## An agent answers, a human approves
 
 An agent can answer in minutes, at any hour. It can also promise a date nobody agreed to, or be talked into something by what it
 reads. Checking every answer yourself is safe, and then you're the support team again.
 
-**So the app decides which answers need a person, and only those wait.**
+**So the app decides which answers need a human, and only those wait.**
 
     Mina      My chart is empty.
     helper    Our bug, sorry. A skipped day draws nothing.            goes out by itself
@@ -31,12 +31,12 @@ reads. Checking every answer yourself is safe, and then you're the support team 
     Sam       approves it, writes another answer, or sends it back
     Mina      hears whatever Sam let out, through the same agent
 
-- **It starts strict.** Until the app says what may go out, every answer from an agent needs a person.
+- **It starts strict.** Until the app says what may go out, every answer from an agent needs a human.
 - **It loosens as you trust it.** The log shows what was approved as it was, so you can see what no longer needs you.
 - **Mina is never told that something is waiting,** only what support decided to say.
 - **No check catches everything.** It's as good as the app's own rules, so an app loosens them one at a time.
 
-It isn't only for agents. A person who may write but not answer, such as someone new, needs approval in the same way.
+It isn't only for agents. A human on support who may write but not answer, such as someone new, needs approval in the same way.
 
 ## What makes it different
 
@@ -65,23 +65,23 @@ flowchart LR
   agent <--> app["The app"]
   app <--> askus["ask-us"]
   askus <--> sa["Support: agents"]
-  askus <--> sp["Support: people"]
+  askus <--> sp["Support: humans"]
 ```
 
-| | The person's agent | Support, an agent or a person |
+| | The person's agent | Support, an agent or a human |
 | --- | --- | --- |
 | Works for | The person using the app | The people who make it |
 | Knows | What the person was trying to do, and the app's docs | What was said, who said it, the product and its code |
 | Can | Send what they said, add to it, read replies | Read what they were asked about, or everything if set to, look into it, sort it, draft, and reply if allowed to |
 | Can't | See notes, drafts or anyone else's | Change what the person said, or anything already in the log |
-| Needs a yes for | Anything it sends | An agent's reply, when it needs a person's approval |
+| Needs a yes for | Anything it sends | An agent's reply, when it needs a human's approval |
 
 A page or a button in the app can do what the person's agent does, for someone without one.
 
-**Support is a role, not a kind of worker.** An app can have one agent, one person, or several of each on the same
+**Support is a role, not a kind of worker.** An app can have one agent, one human, or several of each on the same
 feedback. Each is known by name, and is allowed to answer or not. What someone who may not writes to the person always needs approval.
 An agent starts that way, and the app's owner can let it answer when they trust it to. Even then, every answer it writes is
-[checked first](#an-agent-answers-a-person-approves).
+[checked first](#an-agent-answers-a-human-approves).
 
 ## What it's like
 
@@ -169,7 +169,7 @@ flowchart LR
 - **Only the app's support sees it.** It's kept beside the app and goes when their account goes.
 - **Nothing is ever closed on them.** There is no "your ticket has been closed", and no time after which it closes
   itself. They can pick a thread up a year later, in the same place, with everything already said still there.
-- **They know who answered.** Every reply says whether it's from a person or an agent.
+- **They know who answered.** Every reply says whether it's from a human or an agent.
 
 **What isn't promised:** that every message gets a reply, or that what was asked for will be built. The tool's answer
 says so.
@@ -186,7 +186,7 @@ What their users need them to know, in the users' own words, already looked into
     Sam      Approve the first. I'll answer the second myself.
 
 An agent on support reads what comes in, with the product and its code at hand, works out what's going on, and drafts a
-reply or sends it. A person can do any of it instead, or take over halfway: the log shows whoever comes next what has
+reply or sends it. A human can do any of it instead, or take over halfway: the log shows whoever comes next what has
 been done. An app with neither a support desk nor a support team can still answer.
 
 ## What it assumes
@@ -196,7 +196,7 @@ The app has product docs and an API reference, and they've already been tried. a
 ## The first version
 
 **It works when** an agent meets something an app can't do, tells the makers with the person's yes, support
-looks into it, a person approves the answer if it needs that, and it comes back through the same agent.
+looks into it, a human approves the answer if it needs that, and it comes back through the same agent.
 
 What comes later, and when it's worth adding: [the design](docs/design.md#later).
 
