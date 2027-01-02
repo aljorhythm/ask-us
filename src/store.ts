@@ -313,7 +313,7 @@ function decide(writer: Someone, log: Entry[], entry: NewEntry, to?: Tagged[], c
   const waits = waitsForHuman(log);
   const unchecked = mayAnswer && !waits;
   if (unchecked && checked?.passed) return { view, gate: { passed: true } };
-  const why = !mayAnswer ? "the writer may not answer the reporter" : waits ? "an earlier answer waits for approval" : checked ? checked.why : "there is no check";
+  const why = !mayAnswer ? "the writer may not answer the reporter" : waits ? "an earlier answer waits for approval" : checked ? checked.why : "the app has no check for agents' answers yet";
   // Held for a human, who has to be able to view it.
   const humans: Match[] = [{ type: "human support" }];
   return { view: covers(inside, humans) ? inside : [...inside, ...humans], gate: { passed: false, ...(why ? { why } : {}) }, unchecked };

@@ -77,14 +77,14 @@ test("an agent's answer waits for them, and goes out as it is once they approve 
   const answer = await helperAnswers(asked, "By Friday.");
   expect(await last()).toBeUndefined();
   expect(await call("support_inbox")).toContain("with an answer that waits for approval");
-  expect(await call("support_inbox", { thread: asked.thread })).toContain('NOT SENT: it waits for approval, because: "there is no check"');
+  expect(await call("support_inbox", { thread: asked.thread })).toContain(`NOT SENT: it waits for approval, because: "the app has no check for agents' answers yet"`);
 
   expect(await call("support_approve", { thread: asked.thread, after: asked.after, answer })).toContain("ERROR Not kept. Something was added since");
   expect(await call("support_approve", { thread: asked.thread, after: answer, answer })).toContain("Approved, and sent.");
   expect(await last()).toMatchObject({ text: "By Friday.", actor: { name: "helper" } });
   const read = await call("support_inbox", { thread: asked.thread });
   expect(read).toContain("Approved by Sam");
-  expect(read).toContain(`Sam (a person, on support) approved ${answer}`);
+  expect(read).toContain(`Sam (a human, on support) approved ${answer}`);
 });
 
 test("everything an answer would send is shown before it's approved, and not only its text", async () => {

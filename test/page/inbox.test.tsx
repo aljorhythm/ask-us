@@ -62,13 +62,13 @@ test("what waits for them, then every thread, then the whole of one, and back", 
   await screen.findByText(/My chart is empty/);
   expect(screen.getByText("sam")).toBeDefined();
   expect(screen.getByText("Needs your approval")).toBeDefined();
-  expect(screen.queryByText(/Waits on/)).toBeNull(); // it's said already
+  expect(screen.queryByText(/Waiting for support|Waiting for human/)).toBeNull(); // it's said already
   expect(screen.queryByText("Can I export?")).toBeNull();
   await waitFor(() => { expect(document.title).toBe("(1) Waiting for you · ask-us"); });
 
   await user.click(screen.getByText("All"));
   await screen.findByText("Can I export?");
-  expect(screen.getByText("Waits on kim")).toBeDefined();
+  expect(screen.getByText("Waiting for kim")).toBeDefined();
   expect(window.location.search).toBe("?show=all");
 
   await user.click(screen.getByText(/My chart is empty/));
@@ -84,8 +84,8 @@ test("in a thread: what only support sees, and what wasn't sent, and why", async
   open(`/app/threads/${ids.chart}`);
   const [, second, third] = await screen.findAllByRole("listitem");
   if (!second || !third) throw new Error("the log is short");
-  expect(within(second).getByText("Support only")).toBeDefined();
-  expect(within(third).getByText("Not sent. It waits for approval: it names a day")).toBeDefined();
+  expect(within(second).getByText("Only support sees this")).toBeDefined();
+  expect(within(third).getByText("Not sent yet. A human has to approve it, because it names a day")).toBeDefined();
   expect(screen.getAllByText("2 hours ago")).toHaveLength(3);
 });
 
@@ -264,4 +264,15 @@ test("who approved is one line, not a message", async () => {
   const last = (await screen.findAllByRole("listitem")).at(-1);
   expect(last?.className).toBe("event");
   expect(last?.textContent).toContain("sam approved the answer");
+});
+
+test("who should act next is said in words, and what the words mean is a click away", async () => {
+  adds();
+  open(`/app/threads/${ids.chart}`);
+  await screen.findByText("Nothing left to do");
+  expect(screen.getByText("What these words mean").getAttribute("href")).toMatch(/docs\/words\.md$/);
+  cleanup();
+  answers[`/app/api/threads/${ids.chart}`] = { body: { thread: { ...chart, needsApproval: [], waitingOn: ["support", "reporter"], log: [asked] } } };
+  open(`/app/threads/${ids.chart}`);
+  await screen.findByText("Waiting for support and mina");
 });

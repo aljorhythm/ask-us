@@ -79,7 +79,7 @@ reported in private.
 Postgres. They know the moment when an agent says "the app can't do that", and have nobody on support.
 
 **What to say:** "Your users' agents can tell you what your app is missing, and bring your answer back." Then what sets it apart: the answer
-comes back, a person approves what's risky, and it all stays in your own app and database.
+comes back, a human approves what's risky, and it all stays in your own app and database.
 
 In this order, each once the one before holds up:
 

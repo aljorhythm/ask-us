@@ -61,15 +61,15 @@ feedbackTools(server, { feedback, reporter: { id: user.id, name: user.name } });
 Your users' agents can now tell you things, and ask whether there's news. [The whole guide](docs/adding-it.md) has the rest: answering from your own
 agent, an app with no MCP server, and one that isn't on Node.
 
-## An agent answers, a person approves
+## An agent answers, a human approves
 
-An agent can answer in minutes, at any hour. It can also promise a date nobody agreed to. So you decide which answers need a person, such as a date,
+An agent can answer in minutes, at any hour. It can also promise a date nobody agreed to. So you decide which answers need a human on your side, such as a date,
 a refund or a no. Those wait until someone approves them, writes their own, or sends them back. The rest go straight out.
 
 - **You write the check:** plain rules, another agent, or both.
-- **When in doubt, a person looks.** With no check, or one that fails or takes too long, every answer from an agent waits.
+- **When in doubt, a human looks.** With no check, or one that fails or takes too long, every answer from an agent waits.
 
-[Why it works this way](product.md#an-agent-answers-a-person-approves), and [a conversation like Mina's, request by request](docs/examples/2-approved.md).
+[Why it works this way](product.md#an-agent-answers-a-human-approves), and [a conversation like Mina's, request by request](docs/examples/2-approved.md).
 
 ## Why have it
 
@@ -106,12 +106,13 @@ claude mcp add --transport http ask-us https://web-production-577a64f3.up.railwa
 
 ## Where it stands
 
-It's early. The whole loop works, in an app's own server or beside it: someone asks, support answers, a person approves what needs it, and the answer
+It's early. The whole loop works, in an app's own server or beside it: someone asks, support answers, a human approves what needs it, and the answer
 comes back. Until `1.0.0`, a minor version may break something, and its notes say what.
 
 | To | Read |
 | --- | --- |
 | Add it | [Adding it to an app](docs/adding-it.md) |
+| Know what support, agent, human and the rest mean | [The words](docs/words.md) |
 | See what it's like, and what it promises | [What it is](product.md) |
 | Know how it works | [The design](docs/design.md), and [how it got here](docs/design-discussion.md) |
 | Work on it | [development.md](development.md), and [the release plan](docs/release-plan.md) |

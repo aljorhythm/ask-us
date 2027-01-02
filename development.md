@@ -95,7 +95,7 @@ parsing makes, such as `Known` in `src/reach.ts`. What is inside takes that type
 
 ## Words
 
-Use the design's words, in code and tests: thread, entry, log, actor, reporter, support, view, waiting on, shows,
+Use [the words as they're defined](docs/words.md), in code and tests, and add a new one there first: thread, entry, log, actor, reporter, support, view, waiting on, shows,
 approval. There are no tickets, no statuses, and nothing is ever closed.
 
 ## Pull requests

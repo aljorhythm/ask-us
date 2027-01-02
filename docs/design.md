@@ -722,7 +722,7 @@ more. So what comes back from adding to a thread has `since`: what the others wr
 A key is shown once and stored as a hash. For passwords:
 
 - They are stored with argon2id.
-- There is no first password to forget to change: nobody can sign in until a person is added.
+- There is no first password to forget to change: nobody can sign in until a human is added.
 - Wrong ones slow down, for the username and for the address they come from.
 - There is no email, so no reset link: `ask-us set sam --password` asks for a new one.
 

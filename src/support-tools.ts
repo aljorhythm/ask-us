@@ -101,7 +101,7 @@ const refused = (message: string) => ({ ok: false as const, answer: { ...say(mes
 const done = (what: string, kept: { ok: true; value: string[] } | { ok: false; answer: Answer }) => (kept.ok ? say(what, `The thread now waits on: ${kept.value.join(", ") || "nobody"}.`) : kept.answer);
 
 const who = ({ type, name, identity }: Entry["actor"]) =>
-  type === "reporter" ? `someone using the app (${quoted(name ?? identity.id, 80)})` : `${name ?? "support"} (${type === "agent support" ? "an agent" : "a person"}, on support)`;
+  type === "reporter" ? `someone using the app (${quoted(name ?? identity.id, 80)})` : `${name ?? "support"} (${type === "agent support" ? "an agent" : "a human"}, on support)`;
 
 function written(entry: Entry, waiting: Set<string>): string[] {
   const { id, at, actor, view, text, refs, data, to, approval, approves } = entry;

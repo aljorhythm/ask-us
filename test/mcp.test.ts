@@ -79,7 +79,7 @@ The makers read everything, but may not answer, and nobody can say when. any_new
 Thread <id>
   <time>  They said: "Export this to a spreadsheet."
   <time>  helper (an agent): "Looking into it."
-  <time>  Sam (a person): "It's in the menu now,\\nunder Share."
+  <time>  Sam (a human): "It's in the menu now,\\nunder Share."
 
 Give a thread to read everything in it.`);
   });
@@ -90,7 +90,7 @@ Give a thread to read everything in it.`);
     await answer(sam, thread, "Fixed.");
     const added = await call("tell_the_makers", { thread, text: "Still empty.", to: ["Sam"] });
     expect(added.text).toContain("It's with: Sam.");
-    expect(added.text).toContain('Sam (a person): "Fixed."');
+    expect(added.text).toContain('Sam (a human): "Fixed."');
     expect((await read(thread)).waitingOn).toEqual(["Sam"]);
 
     const done = await call("tell_the_makers", { thread, text: "Never mind, it works. Thanks!", to: [] });

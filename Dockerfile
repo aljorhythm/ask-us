@@ -18,7 +18,7 @@ COPY app app
 COPY --from=web /app/web/dist web/dist
 # The pages it serves to agents.
 COPY README.md product.md ./
-COPY docs/adding-it.md docs/design.md docs/
+COPY docs/adding-it.md docs/design.md docs/words.md docs/
 USER node
 # Node itself, not npm: it gets the signal to stop, and finishes the requests in hand.
 CMD ["node", "app/hosted.ts"]
