@@ -113,9 +113,5 @@ Merging never publishes. A version tag does, and the owner asks for it.
 3. **[The workflow](.github/workflows/publish.yml)** checks that the tag is on `main` and agrees with the package and the notes, runs all the checks, publishes to
    npm, and makes the release on GitHub. If it fails halfway, run it again: it does only what's left. A published number can't be used again.
 
-**The first time only,** on the day of the release, since npm drops a permission that publishes nothing within two days. On npmjs.com, in the settings
-of the package `ask-us`:
-
-- **Trusted publishing,** GitHub Actions: user `aljorhythm`, repository `ask-us`, workflow `publish.yml`, no environment, and `npm publish` ticked
-  under what it may do.
-- **Publishing access,** after that worked: "Require two-factor authentication and disallow tokens".
+**On npm,** the package lets in only this workflow, under "Trusted publishing", and refuses tokens. Both were set on 2027-01-02. Renaming `publish.yml` or the
+repository means setting the first one again, on the day of a release: npm drops a permission that publishes nothing within two days.

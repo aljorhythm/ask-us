@@ -94,7 +94,7 @@ In this order, each once the one before holds up:
    on a day they can answer.
 5. **The [MCP registry](https://modelcontextprotocol.io/registry/about),** for our own copy. It lists servers, and ask-us is a library for them.
 
-**Not planned:** ads, a mailing list, a site of its own. The README is the site until it isn't enough.
+**Not planned:** ads, a mailing list, a site of its own, a domain name (the owner, 2027-01-02: "no need domain name"). The README is the site until it isn't enough.
 
 ## Knowing whether it works
 
