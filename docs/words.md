@@ -27,6 +27,8 @@ that acts with nobody telling it to.
 | **Answer** | An entry by support that the reporter can see |
 | **Note** | An entry that only support can see |
 | **Waiting for** | Who should act next. When it's nobody, there is nothing left to do |
+| **Needs an answer** | It waits for anyone on support to answer |
+| **Needs your approval** | An agent has answered, and a human on support decides whether that goes out |
 | **Tag** | To name who should act next |
 | **Check** | The app's own rules for which of an agent's answers may go out by themselves |
 | **Approval** | A human letting an agent's answer go out. Until then it isn't sent, and the reporter isn't told that it exists |
