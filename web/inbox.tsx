@@ -82,7 +82,7 @@ function Log({ thread: { id, reporter, waitingOn, needsApproval, taken, log } }:
   return (
     <>
       <h1>From {called(reporter)}</h1>
-      <p className="marks"><State waitingOn={waitingOn} needsApproval={needsApproval} reporter={reporter} />{taken && <span>{taken.by} is working on it</span>}</p>
+      <p className="marks"><State waitingOn={waitingOn} needsApproval={needsApproval} reporter={reporter} />{taken && <span>{taken.by} is working on it</span>}{reporter.name === undefined && <span>Their id: {reporter.identity.id}</span>}</p>
       <ol className="log">{log.map((entry) => {
         const waits = needsApproval.some((e) => e.id === entry.id);
         return <Said key={entry.id} entry={entry} waits={waits}>{waits && last !== undefined && <Approve thread={id} answer={entry.id} after={last} to={called(reporter)} />}</Said>;
@@ -183,7 +183,8 @@ function NotSent({ error }: { error: Error }) {
 
 // ── parts of both ────────────────────────────────────────────────────────────────────────────────────────────────────
 
-const called = ({ type, name, identity }: Entry["actor"]) => name ?? (type === "reporter" ? identity.id : "Support");
+/** With no name, the end of their id: ids often begin alike. */
+const called = ({ type, name, identity }: Entry["actor"]) => name ?? (type === "reporter" ? `User ${identity.id.length > 10 ? `…${identity.id.slice(-6)}` : identity.id}` : "Support");
 const short = ({ text, approves }: Entry) => (text === undefined ? (approves ? "Approved the answer." : "(no text)") : text.length > 200 ? `${text.slice(0, 200)}…` : text);
 
 function To({ place, here = false, children }: { place: Exclude<Place, { view: "nothing" }>; here?: boolean; children: ReactNode }) {

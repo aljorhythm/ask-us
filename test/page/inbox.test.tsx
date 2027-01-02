@@ -89,6 +89,20 @@ test("in a thread: what only support sees, and what wasn't sent, and why", async
   expect(screen.getAllByText("2 hours ago")).toHaveLength(3);
 });
 
+test("someone the app gave no name is the end of their id, which tells two of them apart, with the whole of it once in their thread", async () => {
+  const id = "dea0f953-2ecd-46e6-bbaa-b7d25b7fc51c";
+  const nameless = { type: "reporter", identity: { provider: "app", id } };
+  const wrote = entry(nameless, "Hello?");
+  answers["/app/api/threads?waitingOn=me"] = { body: { threads: [{ ...chart, reporter: nameless, messages: 1, needsApproval: [], first: wrote, last: wrote }], more: false } };
+  answers[`/app/api/threads/${ids.chart}`] = { body: { thread: { ...chart, reporter: nameless, needsApproval: [], log: [wrote] } } };
+  const user = userEvent.setup();
+  open("/app");
+  await user.click(await screen.findByText("User …7fc51c"));
+  await screen.findByRole("heading", { name: "From User …7fc51c" });
+  expect(screen.getByText(`Their id: ${id}`)).toBeDefined();
+  expect(screen.getByRole("button", { name: "Send to User …7fc51c" })).toBeDefined();
+});
+
 test("what people wrote is shown as they wrote it, and makes nothing on the page", async () => {
   for (const address of ["/app", `/app/threads/${ids.chart}`]) {
     const { container, unmount } = open(address);
