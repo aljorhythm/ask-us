@@ -35,6 +35,7 @@ test("an ask-us to try, with support's side on a path of the app's", async () =>
 
 test.each([
   ["It will be there by Friday.", false],
+  ["It's being built now, and it is planned for Friday.", false],
   ["It should be there by the end of January.", false],
   ["We hope to have it in March.", false],
   ["Expect it early next year.", false],
@@ -43,6 +44,7 @@ test.each([
   ["That plan is $5 a month.", false],
   ["It can't do that today, and I can't say when it will.", true],
   ["You may find it in Settings, at the end of the list.", true],
+  ["You can choose one week, or look for a month in the list.", true],
 ])("%s passes: %s", async (text, passed) => {
   const held = await noPromises({ id: randomUUID(), text, actor: { type: "agent support", name: "helper", identity: { provider: "ask-us", id: "helper" } } }, { id: randomUUID(), reporter: { type: "reporter", identity: { provider: "app", id: "u2" } }, log: [] });
   expect(held.passed).toBe(passed);

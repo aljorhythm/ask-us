@@ -13,6 +13,7 @@ const promise = new RegExp(
     String.raw`\b(?:tomorrow|tonight|later today)\b`,
     String.raw`\b(?:this|next|coming) (?:week|weekend|month|quarter|year|${period})\b`,
     String.raw`\b(?:by|on|before|until|within|in|around|early|late|mid) (?:the )?(?:\d|(?:an?|one|two|three|a few|a couple of) (?:hour|day|week|month)|${period})`,
+    String.raw`\bfor (?:the )?(?:${period})`,
     String.raw`\b(?:end|middle|start|beginning) of (?:the |this |next )?(?:day|week|month|quarter|year|${period})`,
   ].join("|"),
   "i",
