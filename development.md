@@ -107,9 +107,20 @@ One concern for each PR, in one commit, rebased on `main`. The
 
 Merging never publishes. A version tag does, and the owner asks for it.
 
-1. **A pull request** with the new number, `npm version 0.2.0 --no-git-tag-version`, and that version's part in [CHANGELOG.md](CHANGELOG.md): what
+**Which number,** before `1.0.0`. An app that asks for `^0.1.1` gets `0.1.2` by itself, and never `0.2.0`. So ask one thing: does code written for the last
+version still work as it is?
+
+| It | Number | Such as |
+| --- | --- | --- |
+| still works: a fix, or something new beside it | the last one, `0.1.1` to `0.1.2` | the page for support |
+| has to change | the middle one, `0.1.2` to `0.2.0` | a field that every message now needs |
+
+To see which, compare what an app uses with the last version: `git diff v0.1.1 origin/main -- test/package.test.ts package.json`. If that only gained things, nothing
+breaks. `1.0.0` is the owner's to call.
+
+1. **A pull request** with the new number, such as `npm version 0.1.2 --no-git-tag-version`, and that version's part in [CHANGELOG.md](CHANGELOG.md): what
    changed, and first what breaks and what to do about it.
-2. **The tag,** on `main` once that is merged and its checks passed: `git tag v0.2.0 origin/main && git push origin v0.2.0`.
+2. **The tag,** on `main` once that is merged and its checks passed: `git tag v0.1.2 origin/main && git push origin v0.1.2`.
 3. **[The workflow](.github/workflows/publish.yml)** checks that the tag is on `main` and agrees with the package and the notes, runs all the checks, publishes to
    npm, and makes the release on GitHub. If it fails halfway, run it again: it does only what's left. A published number can't be used again.
 

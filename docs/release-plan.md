@@ -62,7 +62,8 @@ reported in private.
 
 - **The name is `ask-us`.** Nobody had it on 2027-01-01. It's made of common words, so it's hard to search for: every title and description
   says what it does next to it.
-- **The first version is `0.1.0`.** Before `1.0.0`, a minor version may break something, and its notes say what. `0.1.1` breaks something too: the owner chose
+- **The first version is `0.1.0`.** Before `1.0.0`, a minor version may break something, and its notes say what
+  ([which number](../development.md#releasing)). `0.1.1` breaks something too: the owner chose
   that number, a day after `0.1.0`.
 - **The first publish is by hand,** by the owner, with two-factor sign-in, since a package's settings are where a workflow is allowed in.
 - **It's published before an app uses it for real,** and not after: an app then installs a version by its number, where it had to keep a copy of the package
