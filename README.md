@@ -27,6 +27,8 @@ Someone asks their agent for something your app can't do. Today it ends there, a
 
 It all happens inside your app. No support site, no other account, no tickets.
 
+**See it from each side:** [one question, step by step](docs/one-question.md), as Mina, an agent on support and the human who approves it each see it.
+
 ## Add it to your app
 
 **Let your agent do it.** Paste this to it, in your app's repository:
@@ -68,6 +70,8 @@ a refund or a no. Those wait until someone approves them, writes their own, or s
 
 - **You write the check:** plain rules, another agent, or both.
 - **When in doubt, a human looks.** With no check, or one that fails or takes too long, every answer from an agent waits.
+
+<img src="https://raw.githubusercontent.com/aljorhythm/ask-us/main/app/approving.png" width="480" alt="An agent's answer on support's page: not sent yet, why a human has to approve it, and a button, Approve and send to Mina.">
 
 [Why it works this way](product.md#an-agent-answers-a-human-approves), and [a conversation like Mina's, request by request](docs/examples/2-approved.md).
 
