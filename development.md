@@ -43,7 +43,7 @@ web/                  the page at /app where support reads the threads, in React
 docs/adr/             decisions, and why
 todo/                 one file for each work item
 skills/ask-us-tdd     how to test here
-scripts/*.mts         copied from aljorhythm/devtools' shared/ as they are: never edit the copies
+scripts/*.mts         copied from aljorhythm/devtools' shared/ as they are: never edit the copies. Only release.mts is ours
 ```
 
 ## Trying it
@@ -102,3 +102,20 @@ approval. There are no tickets, no statuses, and nothing is ever closed.
 
 One concern for each PR, in one commit, rebased on `main`. The
 [template](.github/pull_request_template.md) asks for the problem, the sequence and the evidence.
+
+## Releasing
+
+Merging never publishes. A version tag does, and the owner asks for it.
+
+1. **A pull request** with the new number, `npm version 0.2.0 --no-git-tag-version`, and that version's part in [CHANGELOG.md](CHANGELOG.md): what
+   changed, and first what breaks and what to do about it.
+2. **The tag,** on `main` once that is merged and its checks passed: `git tag v0.2.0 origin/main && git push origin v0.2.0`.
+3. **[The workflow](.github/workflows/publish.yml)** checks that the tag is on `main` and agrees with the package and the notes, runs all the checks, publishes to
+   npm, and makes the release on GitHub. If it fails halfway, run it again: it does only what's left. A published number can't be used again.
+
+**The first time only,** on the day of the release, since npm drops a permission that publishes nothing within two days. On npmjs.com, in the settings
+of the package `ask-us`:
+
+- **Trusted publishing,** GitHub Actions: user `aljorhythm`, repository `ask-us`, workflow `publish.yml`, no environment, and `npm publish` ticked
+  under what it may do.
+- **Publishing access,** after that worked: "Require two-factor authentication and disallow tokens".
