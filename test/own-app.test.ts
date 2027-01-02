@@ -41,3 +41,19 @@ test("ask-us's own app: its docs, telling its makers, and support's tools for it
   expect((await app(new Request("http://app/support/threads?waitingOn=me"))).status).toBe(401);
   await makers.close();
 }, 60_000);
+
+test("its makers' agents are given the address of its page, by the address people use, and only where it has one", async () => {
+  const makers = askUsOn(await emptyDb());
+  const sam = { id: "sam", name: "sam" };
+  const signedIn = () => Promise.resolve(sam);
+  const page = () => Promise.resolve(new Response("the page"));
+  const inbox = async (more: Partial<Parameters<typeof ownApp>[0]>) => {
+    const app = ownApp({ makers, onSupport: ["sam"], signedIn, mcp: "https://ask-us.example/mcp", ...more });
+    const client = new Client({ name: "agent", version: "1" });
+    await client.connect(new StreamableHTTPClientTransport(new URL("http://inside:3000/mcp"), { fetch: (url, init) => app(new Request(url, init)) }));
+    return JSON.stringify(await client.callTool({ name: "support_inbox", arguments: {} }));
+  };
+  expect(await inbox({ page, browser: { signedIn } })).toContain("https://ask-us.example/app?show=all");
+  expect(await inbox({})).not.toContain("/app");
+  await makers.close();
+}, 60_000);
