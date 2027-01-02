@@ -2,6 +2,15 @@
 
 For whoever has `ask-us` installed, the newest first. Before `1.0.0` a version may break something, and then it says so here first.
 
+## 0.1.1
+
+**This breaks code written for `0.1.0`:** every message needs an `id`, a new UUID that whoever writes it makes up before sending it. Sent twice with the same
+one, it's kept once.
+
+- **Your own code:** give `send()` an `id`, such as `crypto.randomUUID()`. In a form, make it when the form opens, and not when its button is pressed.
+  `0.1.0` takes one too, so you can do that before you upgrade.
+- **The tools** `tell_the_makers`, `support_note`, `support_answer` and `support_approve` ask the agent for one. There is nothing for you to do.
+
 ## 0.1.0
 
 The first one, on 2027-01-01. People using your app tell you what's missing through their own agent, your support answers, a person approves what
