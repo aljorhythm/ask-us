@@ -26,6 +26,15 @@ test("the home page says it isn't open to everyone, until it is", async () => {
   expect((await shown({ open: true })).text).not.toContain(closed);
 }, 60_000);
 
+test("the home page follows one question from each side, and shows the page where it's approved", async () => {
+  const { text } = await shown({});
+  const steps = [...text.matchAll(/<h3><time>([^<]+)<\/time> ([^<]+)<\/h3>/g)].map(([, at, what]) => `${at ?? ""} ${what ?? ""}`);
+  expect(steps).toEqual(["Monday 9:12 Mina asks her agent", "9:20 An agent on support answers", "11:05 Sam approves", "14:30 Mina hears back"]);
+  const src = /<img src="(\/[^"]+\.png)"/.exec(text)?.[1] ?? "no picture";
+  const { answer } = await shown({}, src);
+  expect([answer.status, answer.headers.get("content-type")]).toEqual([200, "image/png"]);
+}, 60_000);
+
 test("it's open to everyone only when its settings say anyone", () => {
   const env = { DATABASE_URL: "postgres://x", APP_URL: "https://ask-us.example", GITHUB_CLIENT_ID: "ours", GITHUB_CLIENT_SECRET: "hush" };
   expect(settings({ ...env, ASK_US_PEOPLE: "1, 2" }).open).toBe(false);

@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { home } from "./home.ts";
-import { icon, icons } from "./icon.ts";
+import { icons, image } from "./icon.ts";
 import { askUs } from "../src/client.ts";
 import { feedbackTools, supportTools, type ToolServer } from "../src/mcp.ts";
 import type { askUsOn } from "../src/server.ts";
@@ -86,7 +86,7 @@ export function ownApp({ makers, signedIn, onSupport, helpers = [], signInFirst 
     // Humans here sign in to the app and have no password, so none is tried: each try costs memory, and anyone could make them.
     if (/^\/support(\/|$)/.test(url.pathname) && /^basic/i.test(request.headers.get("authorization") ?? "")) return notSignedIn();
     if (/^\/support(\/|$)/.test(url.pathname)) return makers.handle(new Request(new URL((url.pathname.slice("/support".length) || "/") + url.search, url), request));
-    const drawn = icon(url.pathname);
+    const drawn = image(url.pathname);
     if (drawn) return drawn;
     const signing = await route?.(request);
     if (signing) return signing;
