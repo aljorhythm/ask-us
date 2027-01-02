@@ -30,7 +30,7 @@ const refused = (status: number, message: string) => ({ status, body: { error: {
 
 beforeEach(() => {
   answers = {
-    "/app/api/me": { body: { name: "sam", signOut: true } },
+    "/app/api/me": { body: { name: "sam", app: "ask-us", signOut: "/sign-out" } },
     "/app/api/threads?waitingOn=me": { body: { threads: listed, more: false } },
     "/app/api/threads?sortBy=latestLastLog": { body: { threads: [...listed, { ...exported, last: exported.first }], more: false } },
     [`/app/api/threads/${ids.chart}`]: { body: { thread: { ...chart, log: [asked, note, held] } } },
@@ -122,6 +122,39 @@ test("whoever is signed out meanwhile is told to sign in again, back to where th
   answers[`/app/api/threads/${ids.chart}`] = refused(401, "Sign in first.");
   open(`/app/threads/${ids.chart}`);
   expect((await screen.findByText("Sign in again")).getAttribute("href")).toBe(`/app/threads/${ids.chart}`);
+});
+
+test("an app that answers in its own way, with its sign-in page or a bare 401, means the same", async () => {
+  for (const answer of [() => new Response("<h1>Sign in</h1>", { headers: { "content-type": "text/html" } }), () => new Response("Unauthorized", { status: 401 })]) {
+    vi.stubGlobal("fetch", () => Promise.resolve(answer()));
+    open("/app");
+    expect((await screen.findByText("Sign in again")).getAttribute("href")).toBe("/app");
+    cleanup();
+  }
+});
+
+test("at an address the app chose, its links and what it asks for are all under that one", async () => {
+  const user = userEvent.setup();
+  answers = Object.fromEntries(Object.entries(answers).map(([path, answer]) => [path.replace("/app/", "/makers/inbox/"), answer]));
+  answers["/makers/inbox/api/me"] = { body: { name: "Sam", app: "Charts" } };
+  const root = document.createElement("div");
+  root.id = "root";
+  root.dataset.at = "/makers/inbox";
+  document.body.append(root);
+  try {
+    open("/makers/inbox");
+    await user.click(await screen.findByText(/My chart is empty/));
+    expect(await screen.findAllByRole("listitem")).toHaveLength(3);
+    expect(window.location.pathname).toBe(`/makers/inbox/threads/${ids.chart}`);
+    expect(screen.getByText("Charts support").getAttribute("href")).toBe("/makers/inbox");
+    expect(document.title).toContain("· Charts");
+    expect(screen.queryByText("Sign out")).toBeNull();
+    cleanup();
+    open("/app");
+    expect((await screen.findByRole("alert")).textContent).toContain("There is nothing at this address.");
+  } finally {
+    root.remove();
+  }
 });
 
 test("a thread that isn't there, and an address that isn't one", async () => {

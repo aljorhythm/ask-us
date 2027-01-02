@@ -15,7 +15,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
 COPY src src
 COPY app app
-COPY --from=web /app/web/dist web/dist
+COPY --from=web /app/dist/page dist/page
 # The pages it serves to agents.
 COPY README.md product.md ./
 COPY docs/adding-it.md docs/design.md docs/words.md docs/

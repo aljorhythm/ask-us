@@ -13,15 +13,17 @@ export function Inbox() {
   return <QueryClientProvider client={client}><Page /></QueryClientProvider>;
 }
 
+const useWho = () => useQuery({ queryKey: ["me"], queryFn: me, refetchInterval: false });
+
 function Page() {
   const place = usePlace();
-  const who = useQuery({ queryKey: ["me"], queryFn: me, refetchInterval: false });
+  const who = useWho();
   return (
     <main>
       <nav>
-        <To place={{ view: "waiting" }}><img src="/favicon.svg" width="28" height="28" alt="" />Support</To>
+        <To place={{ view: "waiting" }}>{who.data?.icon && <img src={who.data.icon} width="28" height="28" alt="" />}{who.data ? `${who.data.app} support` : "Support"}</To>
         {who.data && <span>{who.data.name}</span>}
-        {who.data?.signOut && <form method="post" action="/sign-out"><button>Sign out</button></form>}
+        {who.data?.signOut && <form method="post" action={who.data.signOut}><button>Sign out</button></form>}
       </nav>
       {place.view === "nothing" ? <Sorry error={new Refused(404, "There is nothing at this address.")} />
         : place.view === "thread" ? <Thread key={place.id} id={place.id} /> : <Threads show={place.view} />}
@@ -218,5 +220,6 @@ function When({ at }: { at: Date }) {
 }
 
 function useTitle(title: string) {
-  useEffect(() => { document.title = `${title} · ask-us`; }, [title]);
+  const app = useWho().data?.app;
+  useEffect(() => { document.title = app === undefined ? title : `${title} · ${app}`; }, [title, app]);
 }

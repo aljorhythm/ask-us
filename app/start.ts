@@ -5,10 +5,11 @@ import { PGlite } from "@electric-sql/pglite";
 import { add } from "../src/add.ts";
 import { pgliteSql } from "../src/pglite.ts";
 import { migrate } from "../src/migrate.ts";
+import { supportPage } from "../src/page.ts";
 import { askUsOn, listen } from "../src/server.ts";
 import { List, Port, setting } from "../src/setting.ts";
 import { ownApp } from "./app.ts";
-import { built, fromOurPage } from "./web.ts";
+import { fromOurPage } from "./web.ts";
 
 const folder = fileURLToPath(new URL("../data", import.meta.url));
 mkdirSync(folder, { recursive: true });
@@ -29,7 +30,7 @@ if (command === "agent" && name) {
   };
   const port = setting("PORT", Port, process.env.PORT);
   const at = `http://localhost:${String(port)}`;
-  const { close } = await listen(ownApp({ makers, onSupport, signedIn, web: await built(new URL("../web/dist/", import.meta.url)), browser: { signedIn: (request) => Promise.resolve(fromOurPage(request, at) ? { id: maker, name: maker } : undefined) }, mcp: `${at}/mcp?as=mina`, open: true }), port, "127.0.0.1");
+  const { close } = await listen(ownApp({ makers, onSupport, signedIn, page: supportPage({ at: "/app", app: "ask-us", icon: "/favicon.svg" }), browser: { signedIn: (request) => Promise.resolve(fromOurPage(request, at) ? { id: maker, name: maker } : undefined) }, mcp: `${at}/mcp?as=mina`, open: true }), port, "127.0.0.1");
   console.log(`ask-us's own app, on this computer only. What is said is kept in data/.
 
   As someone adding ask-us to their app    claude mcp add --transport http ask-us '${at}/mcp?as=mina'

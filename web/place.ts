@@ -1,17 +1,19 @@
 // Which of its views the page shows, by its address. Back, forward and a link someone sends all work.
 import { useSyncExternalStore, type MouseEvent } from "react";
 import { z } from "zod";
+import { at } from "./at.ts";
 
 export type Place = { view: "waiting" } | { view: "all" } | { view: "thread"; id: string } | { view: "nothing" };
 
-export const addressOf = (place: Exclude<Place, { view: "nothing" }>) => (place.view === "thread" ? `/app/threads/${place.id}` : place.view === "all" ? "/app?show=all" : "/app");
+export const addressOf = (place: Exclude<Place, { view: "nothing" }>) => (place.view === "thread" ? `${at()}/threads/${place.id}` : place.view === "all" ? `${at()}?show=all` : at());
 
 function placeOf(address: string): Place {
   const { pathname, searchParams } = new URL(address, "http://page");
-  const [, id] = /^\/app\/threads\/([^/]+)$/.exec(pathname) ?? [];
+  const under = pathname.startsWith(at()) ? pathname.slice(at().length) : undefined;
+  const [, id] = /^\/threads\/([^/]+)$/.exec(under ?? "") ?? [];
   if (id !== undefined) return z.uuid().safeParse(id).success ? { view: "thread", id } : { view: "nothing" };
   const show = z.enum(["all"]).optional().safeParse(searchParams.get("show") ?? undefined);
-  return /^\/app\/?$/.test(pathname) && show.success ? { view: show.data ?? "waiting" } : { view: "nothing" };
+  return (under === "" || under === "/") && show.success ? { view: show.data ?? "waiting" } : { view: "nothing" };
 }
 
 const moved = "ask-us:moved";
